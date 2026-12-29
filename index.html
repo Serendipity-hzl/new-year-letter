@@ -240,6 +240,65 @@
     .reply-card { grid-template-columns: 1fr; width: 94vw; max-height: 92vh; overflow-y: auto; }
     .reply-preview-box { max-width: 260px; }
   }
+
+  /* ===== v1.1 导出视频弹窗（瑞雪朱金夜空视觉，先预览再保存） ===== */
+  #video-modal {
+    position: fixed; inset: 0; z-index: 60; display: none;
+    align-items: center; justify-content: center; padding: 18px;
+    background: rgba(8,5,14,0.78); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+  #video-modal.show { display: flex; }
+  .video-card {
+    position: relative; width: 860px; max-width: 96vw; max-height: 94vh; overflow-y: auto;
+    padding: 26px 30px 24px; border-radius: 20px;
+    background: linear-gradient(160deg, #2b1419 0%, #160e18 100%);
+    border: 1px solid rgba(242,196,110,0.34);
+    box-shadow: 0 30px 80px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,230,180,0.06);
+    font-family: 'LXGWKai', KaiTi, serif; color: #f7e4c4;
+  }
+  .video-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; gap: 14px; }
+  .video-script { font-family: 'GreatVibes', cursive; font-size: 25px; color: rgba(244,200,112,0.78); line-height: 1.1; }
+  .video-head h3 { font-size: 25px; font-weight: 400; letter-spacing: 3px; margin: 4px 0 8px; color: #ffe9bf; }
+  .video-head p { font-size: 13px; color: rgba(247,227,189,0.68); line-height: 1.7; letter-spacing: .5px; }
+  #video-close {
+    flex-shrink: 0; width: 34px; height: 34px; border-radius: 50%; cursor: pointer;
+    border: 1px solid rgba(242,196,110,0.3); background: rgba(255,255,255,0.04); color: #f5d79a;
+    font-size: 20px; line-height: 32px; text-align: center; transition: background .2s;
+  }
+  #video-close:hover { background: rgba(120,40,30,0.45); }
+  .video-preview-box {
+    position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden;
+    background: #0c0712; border: 1px solid rgba(242,196,110,0.25); box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+  }
+  .video-preview-box canvas, .video-preview-box video { width: 100%; height: 100%; display: block; object-fit: contain; }
+  #video-stage-badge {
+    position: absolute; top: 12px; right: 14px; padding: 5px 12px; border-radius: 999px;
+    background: rgba(18,10,22,0.72); border: 1px solid rgba(242,196,110,0.28); backdrop-filter: blur(6px);
+    font-size: 12px; color: rgba(255,232,185,0.88); letter-spacing: 1px; pointer-events: none;
+  }
+  #video-options-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+  .video-quality-btn {
+    flex: 1; min-width: 210px; cursor: pointer; padding: 10px 14px; border-radius: 12px;
+    border: 1px solid rgba(242,196,110,0.24); background: rgba(255,255,255,0.03);
+    transition: all .18s ease;
+  }
+  .video-quality-btn:hover { border-color: rgba(242,196,110,0.5); background: rgba(255,255,255,0.05); }
+  .video-quality-btn.active { border-color: rgba(242,196,110,0.85); background: linear-gradient(135deg, rgba(112,36,26,0.55), rgba(70,24,28,0.55)); box-shadow: 0 0 18px rgba(235,160,70,0.12); }
+  .vq-title { font-size: 16px; letter-spacing: 1.5px; color: #ffe5b0; }
+  .vq-sub { font-size: 12px; color: rgba(247,227,189,0.58); margin-top: 3px; letter-spacing: .5px; }
+  .video-audio-label { display: flex; align-items: center; gap: 7px; font-size: 14px; color: rgba(255,232,190,0.86); cursor: pointer; padding: 6px 4px; white-space: nowrap; }
+  .video-audio-label input { accent-color: #c93b2b; width: 16px; height: 16px; cursor: pointer; }
+  .video-format-note { font-size: 12px; color: rgba(247,227,189,0.46); margin-top: 10px; letter-spacing: .5px; }
+  #video-progress-row { margin-top: 20px; padding: 14px 16px; border-radius: 12px; background: rgba(0,0,0,0.22); border: 1px solid rgba(242,196,110,0.14); }
+  .video-progress-bar { width: 100%; height: 7px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+  #video-progress-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #b52820, #f0bc5e); box-shadow: 0 0 12px rgba(245,190,90,0.55); transition: width .15s linear; }
+  .video-progress-meta { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 14px; color: #f9ddb0; }
+  #video-progress-pct { font-family: Consolas, monospace; font-size: 15px; color: #ffd47e; }
+  #video-done-info { margin-top: 16px; font-size: 14px; color: #ffe2ad; line-height: 1.7; }
+  #video-error-tip { display: none; margin-top: 14px; padding: 10px 14px; border-radius: 10px; background: rgba(175,42,32,0.2); border: 1px solid rgba(240,110,80,0.35); color: #ffc6a8; font-size: 13px; line-height: 1.6; }
+  .video-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+  .video-actions .hud-btn { font-size: 15px; padding: 10px 22px; }
+  .video-actions .hud-btn.busy { pointer-events: none; opacity: .6; }
 </style>
 </head>
 <body>
@@ -280,6 +339,7 @@
   <div class="hud-btn sound-off" id="btn-sound">开启声音</div>
   <div class="hud-btn primary" id="btn-save">收藏这封信</div>
   <div class="hud-btn" id="btn-reply">回一盏灯</div>
+  <div class="hud-btn primary" id="btn-export-video">导出视频</div>
 </div>
 <div id="sound-tip">鼠标划过名字 · 吹起金砂，松手复原</div>
 
@@ -299,6 +359,57 @@
     <div class="reply-preview-box">
       <div id="reply-preview-tip">点左侧「生成回灯海报」<br/>先在这里看效果<br/>满意再保存发回给 TA</div>
       <img id="reply-preview-img" alt="回灯海报预览" />
+    </div>
+  </div>
+</div>
+
+<div id="video-modal" role="dialog" aria-modal="true" aria-label="导出视频">
+  <div class="video-card">
+    <div class="video-head">
+      <div>
+        <div class="video-script">Film for Someone</div>
+        <h3>把这封信存成视频</h3>
+        <p>导出带定制名字、代码窗与配乐的 26 秒高清 MP4，可直接发微信、抖音、小红书，也方便发给 iPhone 朋友与长辈。</p>
+      </div>
+      <div id="video-close" title="关闭">×</div>
+    </div>
+
+    <div class="video-preview-box">
+      <canvas id="video-stage-canvas" width="1280" height="720"></canvas>
+      <video id="video-result-video" controls playsinline preload="metadata" style="display:none;"></video>
+      <div id="video-stage-badge">成片预览封面 · 导出视频不含底部按钮</div>
+    </div>
+
+    <div id="video-options-row">
+      <div class="video-quality-btn active" data-w="1920" data-h="1080">
+        <div class="vq-title">1080P 高清（推荐）</div>
+        <div class="vq-sub">1920×1080 · 细节饱满，适合收藏与发平台</div>
+      </div>
+      <div class="video-quality-btn" data-w="1280" data-h="720">
+        <div class="vq-title">720P 轻量</div>
+        <div class="vq-sub">1280×720 · 体积更小，导出速度更快</div>
+      </div>
+      <label class="video-audio-label"><input type="checkbox" id="video-with-audio" checked /> 包含配乐与音效</label>
+    </div>
+    <div class="video-format-note">格式：MP4（H.264 视频 + AAC 立体声）· 26 秒 · 30fps · 横屏 16:9 · 导出期间请保持本页面在前台</div>
+
+    <div id="video-progress-row">
+      <div class="video-progress-bar"><div id="video-progress-fill"></div></div>
+      <div class="video-progress-meta">
+        <span id="video-progress-text">正在准备…</span>
+        <span id="video-progress-pct">0%</span>
+      </div>
+    </div>
+
+    <div id="video-done-info" style="display:none;"></div>
+    <div id="video-error-tip"></div>
+
+    <div class="video-actions">
+      <div class="hud-btn" id="video-close-btn">关闭</div>
+      <div class="hud-btn" id="video-cancel-btn" style="display:none;">取消导出</div>
+      <div class="hud-btn" id="video-retry-btn" style="display:none;">重新生成</div>
+      <div class="hud-btn primary" id="video-save-btn" style="display:none;">保存 MP4 视频</div>
+      <div class="hud-btn primary" id="video-start-btn">开始生成 MP4</div>
     </div>
   </div>
 </div>

@@ -2319,7 +2319,7 @@ export function createSnowPalace(THREE_NS, scene, camera) {
     const wallJoinVis = camera.aspect < 1.45;
     if (wallJoinLayer.a.visible !== wallJoinVis) { wallJoinLayer.a.visible = wallJoinVis; wallJoinLayer.bMesh.visible = wallJoinVis; }
     shared.uTime.value = t;
-    const resY = window.innerHeight || 1080;
+    const resY = window.__NYL_EXPORT_H__ || window.innerHeight || 1080;
     snowFar.uniforms.uResY.value = resY;
     snowMid.uniforms.uResY.value = resY;
     snowBokeh.uniforms.uResY.value = resY;

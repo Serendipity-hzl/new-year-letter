@@ -22,9 +22,11 @@ import { createPaperLetter } from './paper_letter.js';
 import { createBrushFX } from './brush_fx.js';
 import { createPeonySilk } from './peony_silk.js';
 import { scheduleSoundtrack, audioBufferToWavBytes } from './audio.js';
+import { runMp4Export, probeVideoExportSupport, drawStageOverlay } from './video_export.js';
+import { initVideoExportModal } from './video_export_ui.js';
 
 const qParams = new URLSearchParams(location.search);
-const EXPORT_MODE = qParams.get('export') === '1';
+const EXPORT_MODE = qParams.get('export') === '1' || window.__NYL_EXPORT_MODE__ === true;
 
 function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
 function smooth(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
@@ -1050,7 +1052,7 @@ async function init() {
   let livePhysClock = 0;
 
   function projScalePx() {
-    return window.innerHeight / (2 * Math.tan(camera.fov * Math.PI / 360));
+    return (window.__NYL_EXPORT_H__ || window.innerHeight) / (2 * Math.tan(camera.fov * Math.PI / 360));
   }
 
   function brushInfoFromPointer(pOv) {
@@ -1592,7 +1594,171 @@ async function init() {
       const bytes = audioBufferToWavBytes(buf);
       return { peak, sampleRate: sr, length: buf.length, b64: uint8ToBase64(bytes) };
     },
+    probeMp4Support: () => probeVideoExportSupport(),
+    async exportMp4(opts = {}) {
+      return performMp4Export(opts);
+    },
   };
+
+  // ===== v1.1 浏览器内一键导出 MP4：隔离实时循环与尺寸，导出后完整恢复现场 =====
+  let activeExportToken = null;
+  let activeExportReqId = '';
+  async function performMp4Export(opts = {}) {
+    if (window.__NYL_VIDEO_EXPORTING__) throw new Error('已有视频导出任务正在进行中');
+    const token = { cancelled: false, externalCancel: opts.shouldCancel || null };
+    activeExportToken = token;
+
+    const prevW = window.innerWidth, prevH = window.innerHeight, prevAspect = camera.aspect;
+    const prevLiveTime = liveTime, prevLivePlaying = livePlaying, prevSoundOn = soundEnabled;
+    const prevExportH = window.__NYL_EXPORT_H__ || 0;
+    let began = false;
+
+    const beginRenderSize = (w, h) => {
+      if (began) return;
+      began = true;
+      window.__NYL_VIDEO_EXPORTING__ = true; // loop() 下一帧自动退出，不抢渲染器
+      livePlaying = false;
+      stopActiveAudio(15);
+      window.__NYL_EXPORT_H__ = h;
+      renderer.setPixelRatio(1);
+      renderer.setSize(w, h, false);
+      composer.setSize(w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    };
+
+    const endRenderSize = () => {
+      activeExportToken = null;
+      activeExportReqId = '';
+      if (!began) return;
+      window.__NYL_EXPORT_H__ = prevExportH || 0;
+      renderer.setSize(prevW, prevH, false);
+      composer.setSize(prevW, prevH);
+      camera.aspect = prevAspect;
+      camera.updateProjectionMatrix();
+      window.__NYL_VIDEO_EXPORTING__ = false;
+
+      if (!EXPORT_MODE) {
+        // 顺序补齐物理与墨迹状态至原进度，再继续原播放状态与配乐
+        resetSimState();
+        const targetT = clamp(prevLiveTime, 0, DURATION - 0.05);
+        const steps = Math.max(1, Math.round(targetT * 30));
+        for (let i = 1; i <= steps; i++) applySceneAt(i / 30, null);
+        liveTime = steps / 30;
+        livePhysClock = steps / 30;
+        livePlaying = prevLivePlaying;
+        lastRaf = performance.now();
+        composer.render();
+        soundEnabled = opts.resumeAudio === false ? false : (prevSoundOn && prevLivePlaying);
+        updateSoundBtnUI();
+        if (soundEnabled) playSoundtrackFrom(liveTime);
+        ensureLoopRunning();
+      }
+    };
+
+    return runMp4Export({
+      width: opts.width || 1920,
+      height: opts.height || 1080,
+      fps: FPS,
+      duration: DURATION,
+      withAudio: opts.withAudio !== false,
+      bitrate: opts.bitrate || ((opts.width || 1920) >= 1600 ? 12000000 : 7000000),
+      soundtrackB64: INLINE_SOUNDTRACK_B64,
+      scriptLines: lineEls.map(x => x.ln),
+      hideCode: !!cfg.hideCode,
+      resetSequence: () => resetSimState(),
+      renderFrame: (t) => window.__V3__.renderFrame(t),
+      getWebGLCanvas: () => renderer.domElement,
+      beginRenderSize,
+      endRenderSize,
+      onProgress: opts.onProgress || (() => {}),
+      shouldCancel: () => token.cancelled || (token.externalCancel ? !!token.externalCancel() : false),
+      onPreviewFrame: opts.onPreviewFrame || null,
+    });
+  }
+
+  // 供定制器跨 iframe 驱动导出（postMessage 指令 + Transferable 零拷贝回传 MP4 ArrayBuffer）
+  function onExportCommand(ev) {
+    const d = ev && ev.data;
+    if (!d || typeof d !== 'object') return;
+    const replyTo = ev.source || window.parent;
+    if (d.type === 'nyl-video-export-cancel' && d.reqId) {
+      if (activeExportReqId === d.reqId || activeExportToken) {
+        if (activeExportToken) activeExportToken.cancelled = true;
+      } else {
+        preCancelledExportReqs.add(d.reqId);
+      }
+      return;
+    }
+    if (d.type !== 'nyl-video-export-start' || !d.reqId) return;
+    if (preCancelledExportReqs.has(d.reqId)) { preCancelledExportReqs.delete(d.reqId); return; }
+    if (activeExportReqId === d.reqId) return; // 同 reqId 幂等：忽略重复 start
+    if (window.__NYL_VIDEO_EXPORTING__ || activeExportReqId) {
+      try { replyTo.postMessage({ type: 'nyl-video-export-error', reqId: d.reqId, error: '导出任务正在进行中' }, '*'); } catch (e) {}
+      return;
+    }
+    activeExportReqId = d.reqId;
+    const startWhenReady = () => new Promise(resolve => {
+      if (readyState.ready) resolve();
+      else {
+        const t = setInterval(() => { if (readyState.ready) { clearInterval(t); resolve(); } }, 50);
+      }
+    });
+    startWhenReady().then(() => {
+      if (activeExportReqId !== d.reqId || preCancelledExportReqs.has(d.reqId)) {
+        preCancelledExportReqs.delete(d.reqId);
+        if (activeExportReqId === d.reqId) activeExportReqId = '';
+        return;
+      }
+      return performMp4Export({
+        width: Number(d.width) || 1920,
+        height: Number(d.height) || 1080,
+        withAudio: d.withAudio !== false,
+        bitrate: Number(d.bitrate) || undefined,
+        onProgress: (info) => {
+          try { replyTo.postMessage({ type: 'nyl-video-export-progress', reqId: d.reqId, ...info }, '*'); } catch (e) {}
+        },
+      }).then(res => {
+        try {
+          replyTo.postMessage({
+            type: 'nyl-video-export-done',
+            reqId: d.reqId,
+            buffer: res.buffer,
+            meta: {
+              hasAudio: res.hasAudio, width: res.width, height: res.height,
+              duration: res.duration, fps: res.fps, frames: res.frames,
+              elapsedMs: res.elapsedMs, byteLength: res.byteLength, warning: res.warning || '',
+            },
+          }, '*', [res.buffer]);
+        } catch (e) {
+          try { replyTo.postMessage({ type: 'nyl-video-export-error', reqId: d.reqId, error: '回传视频数据失败：' + e.message }, '*'); } catch (_) {}
+        }
+      }).catch(err => {
+        const cancelled = !!(err && (err.cancelled || err.message === 'CANCELLED'));
+        if (activeExportReqId === d.reqId) activeExportReqId = '';
+        try {
+          replyTo.postMessage({
+            type: 'nyl-video-export-error', reqId: d.reqId, cancelled,
+            error: cancelled ? '已取消导出' : String(err && err.message || err),
+          }, '*');
+        } catch (_) {}
+      });
+    }).catch(err => {
+      if (activeExportReqId === d.reqId) activeExportReqId = '';
+      try {
+        replyTo.postMessage({ type: 'nyl-video-export-error', reqId: d.reqId, error: String(err && err.message || err) }, '*');
+      } catch (_) {}
+    });
+  }
+
+  window.addEventListener('message', onExportCommand);
+  exportBridgeReady = true;
+  if (earlyExportEvents.length) {
+    const queued = earlyExportEvents.splice(0, earlyExportEvents.length);
+    for (const qev of queued) {
+      try { onExportCommand(qev); } catch (e) { console.warn('重放导出指令失败', e); }
+    }
+  }
 
   function uint8ToBase64(u8) {
     let binary = '';
@@ -1787,6 +1953,7 @@ async function init() {
   }
 
   function onResize() {
+    if (window.__NYL_VIDEO_EXPORTING__) return;
     const w = window.innerWidth, h = window.innerHeight;
     renderer.setSize(w, h, false);
     composer.setSize(w, h);
@@ -1969,18 +2136,34 @@ async function init() {
   resetSimState();
   renderSceneAt(0);
   readyState.ready = true;
+  if (!EXPORT_MODE) {
+    initVideoExportModal({
+      performMp4Export,
+      probeSupport: () => probeVideoExportSupport(),
+      getRecipient: () => cfg.to,
+      silenceMainAudio: () => {
+        soundEnabled = false;
+        updateSoundBtnUI();
+        stopActiveAudio(40);
+      },
+      drawCoverTo: (canvas) => {
+        const W = canvas.width || 1280, H = canvas.height || 720;
+        composer.render();
+        const g = canvas.getContext('2d');
+        g.drawImage(renderer.domElement, 0, 0, W, H);
+        drawStageOverlay(g, liveTime || 0, W, H, lineEls.map(x => x.ln), !!cfg.hideCode);
+      },
+    });
+  }
   try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'nyl-ready', frameId: window.__NYL_FRAME_ID__ || 0 }, '*'); } catch (e) {}
 
   // 定制器实时预览定位：URL 带 seek=秒数 或烧录 window.__NYL_SEEK__ 时跳到对应高光段实时播放（仅网页模式）
   if (!EXPORT_MODE) {
     const seekNow = (tv) => {
       try {
-        const ret = window.__V3__.seekLive(Math.max(0, Math.min(DURATION - 0.05, Number(tv) || 0)));
-        window.__NYL_SEEK_DEBUG__ = { ok: true, tv, ret, liveTime: window.__V3__.getLiveTime(), at: Date.now() };
-        try { window.parent && window.parent.postMessage({ type: 'nyl-seek-done', tv, ret, liveTime: ret }, '*'); } catch (e2) {}
+        window.__V3__.seekLive(Math.max(0, Math.min(DURATION - 0.05, Number(tv) || 0)));
       } catch (e) {
-        window.__NYL_SEEK_DEBUG__ = { ok: false, tv, err: String(e && e.stack || e) };
-        try { window.parent && window.parent.postMessage({ type: 'nyl-seek-err', err: String(e && e.stack || e) }, '*'); } catch (e2) {}
+        console.warn('跳段预览失败', e);
       }
     };
     if (qParams.get('seek') !== null) {
@@ -1997,7 +2180,7 @@ async function init() {
   }
 
   function loop(now) {
-    if (!livePlaying) { loopRunning = false; return; }
+    if (!livePlaying || window.__NYL_VIDEO_EXPORTING__) { loopRunning = false; return; }
     const dtReal = Math.min(0.05, Math.max(0.001, (now - lastRaf) / 1000));
     lastRaf = now;
     const rp = computeRealPointer(liveTime);
@@ -2229,6 +2412,18 @@ function wrapTextLeft(ctx, text, leftX, y, maxW, lineH, maxLines = 6) {
   lines.forEach((ln, i) => ctx.fillText(ln, leftX, y + i * lineH));
   return y + lines.length * lineH;
 }
+
+// 模块顶层提前接住定制器发来的导出指令（正片 init 前段有字体/资源 await，防止监听器未挂时丢消息）
+let exportBridgeReady = false;
+const earlyExportEvents = [];
+const preCancelledExportReqs = new Set();
+window.addEventListener('message', (ev) => {
+  if (exportBridgeReady) return;
+  const d = ev && ev.data;
+  if (!d || typeof d !== 'object') return;
+  if (d.type === 'nyl-video-export-start') earlyExportEvents.push(ev);
+  else if (d.type === 'nyl-video-export-cancel' && d.reqId) preCancelledExportReqs.add(d.reqId);
+});
 
 init().catch(e => {
   console.error('V3 init failed:', e);

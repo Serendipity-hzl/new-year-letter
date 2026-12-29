@@ -13,6 +13,8 @@ export async function buildCustomizer({ out = null } = {}) {
   if (!tpl.includes('/*__BASE_HTML_JSON__*/')) {
     throw new Error('customizer/index.html 缺少 /*__BASE_HTML_JSON__*/ 占位符');
   }
+  const fontsCss = fs.readFileSync(path.join(ROOT, 'src', 'fonts.css'), 'utf8');
+  tpl = tpl.replace('/*__FONTS_CSS__*/', () => fontsCss);
   tpl = tpl.replace('/*__BASE_HTML_JSON__*/', () => baseHtmlJson);
   const outPath = out
     ? path.resolve(out)

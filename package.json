@@ -1,6 +1,6 @@
 {
   "name": "new-year-letter",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": false,
   "description": "新岁来信 · New Year Letter — 瑞雪朱门、金砂题名、灯下展信与回灯海报：纯静态单文件、离线可玩、无需后端的新年互动贺卡",
   "type": "module",
@@ -25,6 +25,7 @@
     "node": ">=18"
   },
   "dependencies": {
+    "mp4-muxer": "^5.2.2",
     "three": "^0.188.0"
   },
   "devDependencies": {

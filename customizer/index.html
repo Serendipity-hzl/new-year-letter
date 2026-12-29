@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>新岁来信 · 制信局（专属来信定制器）</title>
 <style>
+  /*__FONTS_CSS__*/
   :root {
     --ink: #2d1f17;
     --ink-soft: #6e5542;
@@ -16,7 +17,7 @@
     --paper-card: #fffaf0;
     --night: #150e16;
     --cream: #f7e5c0;
-    --kai: "LXGW WenKai", "KaiTi", "STKaiti", "Songti SC", serif;
+    --kai: "LXGWKai", "LXGW WenKai", "KaiTi", "STKaiti", "Songti SC", serif;
     --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -129,6 +130,100 @@
     font-size: 12px; color: #6b4f39; line-height: 1.85;
   }
   .steps b { color: #9d261e; font-weight: 600; }
+
+  .btn-export-video {
+    width: 100%; cursor: pointer; border-radius: 13px; padding: 13px 18px; margin-top: 10px;
+    font-family: var(--kai); font-size: 18px; letter-spacing: 2px; color: #f9dfa6;
+    background: linear-gradient(145deg, #2d1a22 0%, #1c111c 100%);
+    border: 1px solid rgba(214, 166, 86, 0.65);
+    box-shadow: 0 8px 20px rgba(30, 16, 24, 0.22), inset 0 1px 0 rgba(255, 226, 160, 0.14);
+    transition: transform 0.16s, box-shadow 0.16s, filter 0.16s;
+  }
+  .btn-export-video:hover { transform: translateY(-1px); filter: brightness(1.12); box-shadow: 0 12px 26px rgba(30, 16, 24, 0.3), 0 0 0 1px rgba(214, 166, 86, 0.4); }
+  .btn-export-video:active { transform: translateY(0); }
+
+  /* 定制器导出 MP4 弹窗（与正片同款夜空朱金视觉） */
+  #cv-modal {
+    position: fixed; inset: 0; z-index: 200; display: none; align-items: center; justify-content: center; padding: 18px;
+    background: rgba(10, 6, 12, 0.78); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    font-family: var(--kai);
+  }
+  #cv-modal.show { display: flex; }
+  .cv-card {
+    position: relative; width: 880px; max-width: 96vw; max-height: 94vh; overflow-y: auto;
+    padding: 26px 30px 24px; border-radius: 20px; color: #f7e4c4;
+    background: linear-gradient(160deg, #2b1419 0%, #160e18 100%);
+    border: 1px solid rgba(242, 196, 110, 0.34);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 230, 180, 0.06);
+  }
+  .cv-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; gap: 14px; }
+  .cv-script { font-family: 'GreatVibes', cursive; font-size: 25px; color: rgba(244, 200, 112, 0.8); line-height: 1.1; }
+  .cv-head h3 { font-size: 25px; font-weight: 400; letter-spacing: 3px; margin: 4px 0 8px; color: #ffe9bf; }
+  .cv-head p { font-size: 13px; color: rgba(247, 227, 189, 0.68); line-height: 1.7; }
+  #cv-close {
+    flex-shrink: 0; width: 34px; height: 34px; border-radius: 50%; cursor: pointer;
+    border: 1px solid rgba(242, 196, 110, 0.3); background: rgba(255, 255, 255, 0.04); color: #f5d79a;
+    font-size: 20px; line-height: 32px; text-align: center;
+  }
+  #cv-close:hover { background: rgba(120, 40, 30, 0.45); }
+  .cv-preview-box {
+    position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden;
+    background: #0c0712; border: 1px solid rgba(242, 196, 110, 0.25); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  }
+  .cv-preview-box video { width: 100%; height: 100%; display: block; object-fit: contain; background: #000; }
+  #cv-intro-poster {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background:
+      radial-gradient(ellipse at 50% 35%, rgba(176, 56, 42, 0.38), transparent 65%),
+      radial-gradient(ellipse at 80% 90%, rgba(238, 178, 92, 0.12), transparent 55%),
+      linear-gradient(165deg, #2b131c 0%, #180d1b 100%);
+    text-align: center; padding: 24px;
+  }
+  #cv-intro-poster::before {
+    content: ''; position: absolute; inset: 18px; border: 1px solid rgba(242, 196, 110, 0.26); border-radius: 8px; pointer-events: none;
+  }
+  .cv-poster-script { font-family: 'GreatVibes', cursive; font-size: 34px; color: rgba(244, 200, 112, 0.78); }
+  .cv-poster-to { font-size: 52px; color: #ffe4ab; letter-spacing: 8px; margin: 10px 0 18px; text-shadow: 0 4px 24px rgba(238, 176, 80, 0.25); }
+  .cv-poster-meta { font-size: 15px; color: rgba(255, 233, 196, 0.86); letter-spacing: 1px; line-height: 2; }
+  .cv-poster-hint { font-size: 13px; color: rgba(247, 227, 189, 0.5); margin-top: 16px; letter-spacing: 1px; }
+  #cv-iframe-stage { position: absolute; inset: 0; overflow: hidden; background: #0c0712; display: none; }
+  #cv-export-iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; }
+  #cv-stage-badge {
+    position: absolute; top: 12px; right: 14px; padding: 5px 12px; border-radius: 999px; z-index: 3;
+    background: rgba(18, 10, 22, 0.74); border: 1px solid rgba(242, 196, 110, 0.3); backdrop-filter: blur(6px);
+    font-size: 12px; color: rgba(255, 232, 185, 0.88); letter-spacing: 1px; pointer-events: none; font-family: var(--sans);
+  }
+  #cv-options-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+  .cv-quality-btn {
+    flex: 1; min-width: 210px; cursor: pointer; padding: 10px 14px; border-radius: 12px;
+    border: 1px solid rgba(242, 196, 110, 0.24); background: rgba(255, 255, 255, 0.03); transition: all 0.18s ease;
+  }
+  .cv-quality-btn:hover { border-color: rgba(242, 196, 110, 0.5); background: rgba(255, 255, 255, 0.05); }
+  .cv-quality-btn.active { border-color: rgba(242, 196, 110, 0.85); background: linear-gradient(135deg, rgba(112, 36, 26, 0.55), rgba(70, 24, 28, 0.55)); }
+  .cvq-title { font-size: 16px; letter-spacing: 1.5px; color: #ffe5b0; }
+  .cvq-sub { font-size: 12px; color: rgba(247, 227, 189, 0.58); margin-top: 3px; }
+  .cv-audio-label { display: flex; align-items: center; gap: 7px; font-size: 14px; color: rgba(255, 232, 190, 0.86); cursor: pointer; padding: 6px 4px; white-space: nowrap; }
+  .cv-audio-label input { accent-color: #c93b2b; width: 16px; height: 16px; cursor: pointer; }
+  .cv-format-note { font-size: 12px; color: rgba(247, 227, 189, 0.48); margin-top: 10px; letter-spacing: 0.5px; }
+  #cv-progress-row { display: none; margin-top: 20px; padding: 14px 16px; border-radius: 12px; background: rgba(0, 0, 0, 0.24); border: 1px solid rgba(242, 196, 110, 0.14); }
+  .cv-progress-bar { width: 100%; height: 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+  #cv-progress-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #b52820, #f0bc5e); box-shadow: 0 0 12px rgba(245, 190, 90, 0.55); transition: width 0.15s linear; }
+  .cv-progress-meta { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 14px; color: #f9ddb0; font-family: var(--sans); }
+  #cv-progress-pct { font-family: Consolas, monospace; font-size: 15px; color: #ffd47e; }
+  #cv-done-info { display: none; margin-top: 16px; font-size: 14px; color: #ffe2ad; line-height: 1.7; }
+  #cv-error-tip { display: none; margin-top: 14px; padding: 10px 14px; border-radius: 10px; background: rgba(175, 42, 32, 0.2); border: 1px solid rgba(240, 110, 80, 0.35); color: #ffc6a8; font-size: 13px; line-height: 1.6; font-family: var(--sans); }
+  .cv-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+  .cv-btn {
+    cursor: pointer; border-radius: 999px; padding: 10px 24px; font-size: 15px; font-family: var(--kai);
+    background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(244, 205, 130, 0.5); color: #f5dca4; letter-spacing: 2px;
+    transition: all 0.18s;
+  }
+  .cv-btn:hover { background: rgba(244, 205, 130, 0.14); }
+  .cv-btn.primary {
+    background: linear-gradient(145deg, #b62c22 0%, #7e1914 100%); color: #fff6e3;
+    border-color: rgba(255, 205, 125, 0.75); box-shadow: 0 8px 24px rgba(140, 24, 18, 0.45);
+  }
+  .cv-btn.primary:hover { filter: brightness(1.1); }
 
   /* 右侧预览舞台 */
   .stage-panel {
@@ -252,17 +347,16 @@
 
       <div class="cta-area">
         <button class="btn-export" id="btn-export">生成并导出专属来信 HTML</button>
+        <button class="btn-export-video" id="btn-export-video">导出定制视频 MP4 · 带配乐</button>
         <div class="sub-actions">
           <button class="btn-ghost" id="btn-refresh">立即刷新预览</button>
           <button class="btn-ghost" id="btn-reset">重置默认</button>
         </div>
 
         <div class="steps">
-          <b>怎么送给 TA？</b><br/>
-          ① 点上方「生成并导出」得到一个约 9MB 的 <b>.html</b> 文件<br/>
-          ② 用微信 / QQ / 邮件直接把这个文件发给 TA（把文件名改不改都不影响内容）<br/>
-          ③ TA 下载后双击就能在浏览器里打开，字体和配乐都已内置、离线可放<br/>
-          ④ TA 看完后点右下角「回一盏灯」，就能回你一张回灯海报
+          <b>两种送法，按对象选：</b><br/>
+          <b>· 发 HTML（互动信）</b>：约 9MB 单文件，双击离线可开。TA 能听配乐、拨金砂名字、回你一张回灯海报。<br/>
+          <b>· 发 MP4（成片视频）</b>：点「导出定制视频 MP4」，约十几秒生成带名字与配乐的 26 秒高清视频。适合直接发微信聊天、发给长辈或 iPhone 用户、以及发抖音/小红书（视频里不含互动按钮）。
         </div>
       </div>
     </section>
@@ -291,6 +385,65 @@
         <div id="active-seek-label">当前段落：启封</div>
       </div>
     </section>
+  </div>
+</div>
+
+<div id="cv-modal" role="dialog" aria-modal="true" aria-label="导出定制视频">
+  <div class="cv-card">
+    <div class="cv-head">
+      <div>
+        <div class="cv-script">Film for Someone</div>
+        <h3>把这封信做成视频</h3>
+        <p>按左侧当前的收信人、正文、落款与印章生成 26 秒成片 MP4（带配乐与音效），先播放确认再保存。</p>
+      </div>
+      <div id="cv-close" title="关闭">×</div>
+    </div>
+
+    <div class="cv-preview-box" id="cv-preview-box">
+      <div id="cv-intro-poster">
+        <div class="cv-poster-script">New Year Film</div>
+        <div class="cv-poster-to" id="cv-poster-to">致 阿棠</div>
+        <div class="cv-poster-meta" id="cv-poster-meta"></div>
+        <div class="cv-poster-hint">点击下方「开始生成 MP4」，这里将实时逐帧绘制你的整支片子</div>
+      </div>
+      <div id="cv-iframe-stage">
+        <iframe id="cv-export-iframe" title="MP4 逐帧绘制引擎"></iframe>
+      </div>
+      <video id="cv-result-video" controls playsinline preload="metadata" style="display:none;"></video>
+      <div id="cv-stage-badge">定制信息确认 · 成片无互动按钮</div>
+    </div>
+
+    <div id="cv-options-row">
+      <div class="cv-quality-btn active" data-w="1920" data-h="1080">
+        <div class="cvq-title">1080P 高清（推荐）</div>
+        <div class="cvq-sub">1920×1080 · 码率 12Mbps，发抖音/小红书细节最佳</div>
+      </div>
+      <div class="cv-quality-btn" data-w="1280" data-h="720">
+        <div class="cvq-title">720P 轻量</div>
+        <div class="cvq-sub">1280×720 · 码率 7Mbps，文件更小方便微信传</div>
+      </div>
+      <label class="cv-audio-label"><input type="checkbox" id="cv-with-audio" checked /> 包含配乐与音效</label>
+    </div>
+    <div class="cv-format-note">格式：MP4（H.264 + AAC）· 26 秒 · 30fps · 横屏 16:9 · 生成期间请保持浏览器窗口在前台</div>
+
+    <div id="cv-progress-row">
+      <div class="cv-progress-bar"><div id="cv-progress-fill"></div></div>
+      <div class="cv-progress-meta">
+        <span id="cv-progress-text">正在准备…</span>
+        <span id="cv-progress-pct">0%</span>
+      </div>
+    </div>
+
+    <div id="cv-done-info"></div>
+    <div id="cv-error-tip"></div>
+
+    <div class="cv-actions">
+      <button class="cv-btn" id="cv-close-btn">关闭</button>
+      <button class="cv-btn" id="cv-cancel-btn" style="display:none;">取消导出</button>
+      <button class="cv-btn" id="cv-retry-btn" style="display:none;">重新生成</button>
+      <button class="cv-btn primary" id="cv-save-btn" style="display:none;">保存 MP4 视频</button>
+      <button class="cv-btn primary" id="cv-start-btn">开始生成 MP4</button>
+    </div>
   </div>
 </div>
 
@@ -573,12 +726,280 @@ $('btn-export').addEventListener('click', () => {
   }
 });
 
+// ===== 定制器内一键导出定制 MP4（跨 iframe 指令协议 + Transferable 零拷贝回传） =====
+const cvModal = $('cv-modal');
+const cvBox = $('cv-preview-box');
+const cvPoster = $('cv-intro-poster');
+const cvIframeStage = $('cv-iframe-stage');
+const cvIframeEl = $('cv-export-iframe');
+const cvResultVideo = $('cv-result-video');
+const cvBadge = $('cv-stage-badge');
+const cvOptionsRow = $('cv-options-row');
+const cvProgressRow = $('cv-progress-row');
+const cvProgressFill = $('cv-progress-fill');
+const cvProgressText = $('cv-progress-text');
+const cvProgressPct = $('cv-progress-pct');
+const cvDoneInfo = $('cv-done-info');
+const cvErrorTip = $('cv-error-tip');
+const cvWithAudio = $('cv-with-audio');
+
+let cvState = 'idle'; // idle | running | done
+let cvSize = { w: 1920, h: 1080 };
+let cvReqId = '';
+let cvActive = false;
+let cvPresetSnapshot = null;
+let cvBlobUrl = '';
+let cvReqCounter = 0;
+
+function refreshCvPoster(preset) {
+  $('cv-poster-to').textContent = '致 ' + (preset.to || '你');
+  const seal = preset.sealText || '新岁';
+  const bless = preset.blessing ? `代码寄语「${preset.blessing}」` : '默认代码寄语';
+  const from = preset.from ? `落款：${preset.from}` : '无落款';
+  $('cv-poster-meta').innerHTML = '';
+  const d1 = document.createElement('div');
+  d1.textContent = `信笺：「${(preset.lines || []).join(' / ')}」`;
+  const d2 = document.createElement('div');
+  d2.style.opacity = '0.8';
+  d2.style.fontSize = '13.5px';
+  d2.textContent = `专属朱印「${seal}」 · ${from} · ${bless}`;
+  $('cv-poster-meta').appendChild(d1);
+  $('cv-poster-meta').appendChild(d2);
+}
+
+function fitCvIframe() {
+  const bw = cvBox.clientWidth || 800;
+  const scale = bw / cvSize.w;
+  cvIframeEl.style.width = cvSize.w + 'px';
+  cvIframeEl.style.height = cvSize.h + 'px';
+  cvIframeEl.style.transform = `scale(${scale})`;
+}
+window.addEventListener('resize', () => { if (cvModal.classList.contains('show')) fitCvIframe(); });
+
+function buildExportSrcdoc(preset) {
+  let html = BASE_HTML;
+  const safePreset = JSON.stringify(preset).replace(/</g, '\\u003c');
+  const inject = `window.__NYL_EXPORT_MODE__=true;window.__NYL_FRAME_ID__="cv-export";window.__NYL_PRESET__=${safePreset};`;
+  html = html.replace('window.__NYL_PRESET__=null;', () => inject);
+  html = html.replace(/<title>[^<]*<\/title>/, () => `<title>导出引擎 · 致 ${preset.to}</title>`);
+  return html;
+}
+
+function cleanupCvVideo() {
+  try { cvResultVideo.pause(); } catch (e) {}
+  cvResultVideo.removeAttribute('src');
+  try { cvResultVideo.load(); } catch (e) {}
+  if (cvBlobUrl) { try { URL.revokeObjectURL(cvBlobUrl); } catch (e) {} cvBlobUrl = ''; }
+}
+
+function resetCvIframeBlank() {
+  // 清空文档卸载旧引擎，避免取消或重导后残留后台 WebGL 上下文
+  try { cvIframeEl.onload = null; } catch (e) {}
+  try { cvIframeEl.removeAttribute('srcdoc'); cvIframeEl.src = 'about:blank'; } catch (e) {}
+}
+
+function showCvState(s) {
+  cvState = s;
+  cvPoster.style.display = s === 'idle' ? 'flex' : 'none';
+  cvIframeStage.style.display = s === 'running' ? 'block' : 'none';
+  cvResultVideo.style.display = s === 'done' ? 'block' : 'none';
+  cvBadge.style.display = s === 'done' ? 'none' : 'block';
+  cvOptionsRow.style.display = s === 'idle' ? 'flex' : 'none';
+  cvProgressRow.style.display = s === 'running' ? 'block' : 'none';
+  cvDoneInfo.style.display = s === 'done' ? 'block' : 'none';
+  $('cv-close-btn').style.display = s === 'idle' ? '' : 'none';
+  $('cv-start-btn').style.display = s === 'idle' ? '' : 'none';
+  $('cv-cancel-btn').style.display = s === 'running' ? '' : 'none';
+  $('cv-retry-btn').style.display = s === 'done' ? '' : 'none';
+  $('cv-save-btn').style.display = s === 'done' ? '' : 'none';
+  if (s !== 'done') fitCvIframe();
+}
+
+function cancelCvExport(withNotice) {
+  const oldReq = cvReqId;
+  cvReqId = '';
+  cvActive = false;
+  if (oldReq && cvIframeEl.contentWindow) {
+    try { cvIframeEl.contentWindow.postMessage({ type: 'nyl-video-export-cancel', reqId: oldReq }, '*'); } catch (e) {}
+  }
+  // 立即释放承载引擎的 iframe（正片 finally 清理或浏览器随文档卸载释放编码器与显存）
+  resetCvIframeBlank();
+  showCvState('idle');
+  cvBadge.textContent = '定制信息确认 · 成片无互动按钮';
+  if (withNotice) {
+    cvErrorTip.style.color = '#f7d89c';
+    cvErrorTip.textContent = '已取消本次视频生成。';
+    cvErrorTip.style.display = 'block';
+  }
+}
+
+function openCvModal(e) {
+  if (e) e.stopPropagation();
+  cleanupCvVideo();
+  resetCvIframeBlank();
+  cvReqId = '';
+  cvActive = false;
+  const preset = readFormPreset();
+  cvPresetSnapshot = preset;
+  refreshCvPoster(preset);
+  cvErrorTip.style.display = 'none';
+  cvBadge.textContent = '定制信息确认 · 成片无互动按钮';
+  showCvState('idle');
+  cvModal.classList.add('show');
+  requestAnimationFrame(fitCvIframe);
+}
+
+function closeCvModal() {
+  if (cvState === 'running') cancelCvExport(false);
+  cleanupCvVideo();
+  resetCvIframeBlank();
+  cvModal.classList.remove('show');
+}
+
+$('btn-export-video').addEventListener('click', openCvModal);
+$('cv-close').addEventListener('click', closeCvModal);
+$('cv-close-btn').addEventListener('click', closeCvModal);
+cvModal.addEventListener('click', (e) => { if (e.target === cvModal) closeCvModal(); });
+$('cv-cancel-btn').addEventListener('click', () => cancelCvExport(true));
+
+for (const btn of document.querySelectorAll('.cv-quality-btn')) {
+  btn.addEventListener('click', () => {
+    if (cvState !== 'idle') return;
+    cvSize = { w: Number(btn.getAttribute('data-w')), h: Number(btn.getAttribute('data-h')) };
+    for (const other of document.querySelectorAll('.cv-quality-btn')) other.classList.toggle('active', other === btn);
+    fitCvIframe();
+  });
+}
+
+$('cv-retry-btn').addEventListener('click', () => {
+  cleanupCvVideo();
+  resetCvIframeBlank();
+  cvPresetSnapshot = readFormPreset();
+  refreshCvPoster(cvPresetSnapshot);
+  cvErrorTip.style.display = 'none';
+  cvBadge.textContent = '定制信息确认 · 成片无互动按钮';
+  showCvState('idle');
+});
+
+$('cv-start-btn').addEventListener('click', () => {
+  if (cvState === 'running') return;
+  cvErrorTip.style.display = 'none';
+  cleanupCvVideo();
+
+  // 始终以点击生成那一刻的左侧最新表单为准
+  const preset = readFormPreset();
+  cvPresetSnapshot = preset;
+  refreshCvPoster(preset);
+
+  const myReq = `cv_${++cvReqCounter}_${Date.now()}`;
+  cvReqId = myReq;
+  cvActive = true;
+  cvProgressFill.style.width = '0%';
+  cvProgressPct.textContent = '0%';
+  cvProgressText.textContent = '正在载入粒子引擎与字体…';
+  cvBadge.textContent = '准备引擎中';
+  showCvState('running');
+  fitCvIframe();
+
+  const withAudio = !!cvWithAudio.checked;
+  const bitrate = cvSize.w >= 1600 ? 12000000 : 7000000;
+
+  // 卸载旧文档后重新挂 srcdoc，保证干净上下文
+  resetCvIframeBlank();
+  cvIframeEl.onload = () => { sendCvStartCmd(myReq); };
+  cvIframeEl.srcdoc = buildExportSrcdoc(preset);
+});
+
+function sendCvStartCmd(reqId) {
+  if (!reqId || cvReqId !== reqId || !cvIframeEl.contentWindow) return;
+  try {
+    cvIframeEl.contentWindow.postMessage({
+      type: 'nyl-video-export-start',
+      reqId,
+      width: cvSize.w,
+      height: cvSize.h,
+      withAudio: !!cvWithAudio.checked,
+      bitrate: cvSize.w >= 1600 ? 12000000 : 7000000,
+    }, '*');
+  } catch (e) {
+    cvErrorTip.style.color = '';
+    cvErrorTip.textContent = '启动导出引擎失败：' + e.message;
+    cvErrorTip.style.display = 'block';
+  }
+}
+
+$('cv-save-btn').addEventListener('click', () => {
+  if (!cvBlobUrl || !cvPresetSnapshot) return;
+  const cleanTo = String(cvPresetSnapshot.to || '').replace(/[\\/:*?"<>|]/g, '').trim() || 'TA';
+  const a = document.createElement('a');
+  a.href = cvBlobUrl;
+  a.download = `新岁来信-致${cleanTo}.mp4`;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { try { a.remove(); } catch (e) {} }, 200);
+  showToast(`正在保存 MP4 视频，可直接发微信或上传到抖音、小红书`);
+});
+
+window.addEventListener('message', (ev) => {
+  const d = ev && ev.data;
+  if (!d || typeof d !== 'object' || !cvReqId) return;
+  if (!cvIframeEl.contentWindow || ev.source !== cvIframeEl.contentWindow) return;
+  // iframe 引擎就绪时若还没启动过（或重复收到就绪），补发一次启动指令（正片按 reqId 幂等忽略）
+  if (d.type === 'nyl-ready' && cvState === 'running') {
+    sendCvStartCmd(cvReqId);
+    return;
+  }
+  if (d.reqId !== cvReqId) return;
+
+  if (d.type === 'nyl-video-export-progress') {
+    const pct = Math.max(0, Math.min(100, Number(d.percent) || 0));
+    cvProgressFill.style.width = pct + '%';
+    cvProgressPct.textContent = pct + '%';
+    if (d.message) cvProgressText.textContent = d.message;
+    cvBadge.textContent = `正在生成 · ${pct}%`;
+    return;
+  }
+  if (d.type === 'nyl-video-export-done' && d.buffer) {
+    cvActive = false;
+    cvReqId = '';
+    try { resetCvIframeBlank(); } catch (e) {}
+    cleanupCvVideo();
+    cvBlobUrl = URL.createObjectURL(new Blob([d.buffer], { type: 'video/mp4' }));
+    cvResultVideo.src = cvBlobUrl;
+    const m = d.meta || {};
+    const sizeMb = ((m.byteLength || d.buffer.byteLength || 0) / 1024 / 1024).toFixed(1);
+    const sec = ((m.elapsedMs || 0) / 1000).toFixed(1);
+    const to = cvPresetSnapshot ? cvPresetSnapshot.to : '';
+    cvDoneInfo.innerHTML = '';
+    const l1 = document.createElement('div');
+    l1.textContent = `已生成「致 ${to}」专属成片：${m.width || cvSize.w}×${m.height || cvSize.h} · ${sizeMb} MB · ${m.hasAudio ? '含配乐与音效' : '纯画面无配乐'} · 耗时 ${sec} 秒。`;
+    const l2 = document.createElement('div');
+    l2.style.cssText = 'opacity:.72;font-size:12.5px;margin-top:4px;';
+    l2.textContent = m.warning ? `${m.warning}。可点上方播放器试听，满意再保存。` : '点上方播放器播放检查名字、正文与配乐，满意后点「保存 MP4 视频」。';
+    cvDoneInfo.appendChild(l1); cvDoneInfo.appendChild(l2);
+    showCvState('done');
+    return;
+  }
+  if (d.type === 'nyl-video-export-error') {
+    cvActive = false;
+    cvReqId = '';
+    resetCvIframeBlank();
+    showCvState('idle');
+    cvBadge.textContent = '定制信息确认 · 成片无互动按钮';
+    cvErrorTip.style.color = d.cancelled ? '#f7d89c' : '';
+    cvErrorTip.textContent = d.cancelled ? '已取消本次视频生成。' : ('导出未完成：' + (d.error || '未知错误') + '（建议使用最新版 Chrome 或 Edge 打开定制器）');
+    cvErrorTip.style.display = 'block';
+  }
+});
+
 // 暴露给自动化测试的钩子
 window.__CUSTOMIZER__ = {
   readFormPreset, fillForm, buildSrcdoc,
   spawnPreview,
   getFrontIframe: () => frontIframe,
   isFrontReady: () => frontReady,
+  getExportIframe: () => cvIframeEl,
+  getCvState: () => cvState,
 };
 
 fillForm(DEFAULT_PRESET);
