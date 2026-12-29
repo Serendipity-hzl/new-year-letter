@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+release/
+v3/
+qa/
+*.log
+*.mp4
+*.wav
+.env
+.env.*
+.DS_Store
+Thumbs.db
+assets/fonts/
+__pycache__/
+*.pyc

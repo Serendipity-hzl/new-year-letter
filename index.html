@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>新岁来信 · 瑞雪朱门</title>
+<style>
+/*__FONTS_CSS__*/
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #03040b;
+    font-family: 'SerifSemi', 'Songti SC', serif;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  #gl-canvas {
+    position: fixed; inset: 0; width: 100vw; height: 100vh; display: block;
+  }
+
+  /* 固定 1920x1080 设计舞台等比映射 */
+  #ui-stage {
+    position: fixed; left: 0; top: 0; width: 1920px; height: 1080px;
+    transform-origin: 0 0; pointer-events: none; z-index: 5;
+  }
+
+  /* ===== 左侧代码面板（精致轻盈左上角悬浮层，让出主视觉） ===== */
+  #code-panel {
+    position: absolute; left: 48px; top: 138px; width: 414px;
+    border-radius: 14px;
+    background: linear-gradient(155deg, rgba(12,14,26,0.54) 0%, rgba(8,9,18,0.34) 100%);
+    border: 1px solid rgba(255,208,132,0.14);
+    box-shadow: 0 18px 44px rgba(0,0,0,0.32), inset 0 1px 0 rgba(255,230,190,0.05);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    overflow: hidden;
+    opacity: 0;
+  }
+  .cp-head {
+    height: 42px; display: flex; align-items: center; padding: 0 16px;
+    border-bottom: 1px solid rgba(255,208,132,0.10);
+    gap: 6px;
+  }
+  .cp-dot { width: 9px; height: 9px; border-radius: 50%; opacity: 0.78; }
+  .cp-dot.r { background: #e5534b; } .cp-dot.y { background: #e8ae36; } .cp-dot.g { background: #37b56b; }
+  .cp-title {
+    margin-left: 10px; font-family: Consolas, 'Cascadia Code', monospace;
+    font-size: 13px; letter-spacing: 2px; color: rgba(244,214,166,0.56);
+  }
+  .cp-badge {
+    margin-left: auto; font-size: 11px; letter-spacing: 1.5px; color: rgba(247,202,120,0.42);
+    font-family: Consolas, monospace;
+  }
+  .cp-body { padding: 13px 12px 16px 8px; }
+  .cl {
+    display: flex; align-items: center; height: 36px;
+    border-left: 2px solid transparent; border-radius: 0 6px 6px 0;
+  }
+  .cl.active {
+    border-left-color: #ffcc72;
+    background: linear-gradient(90deg, rgba(255,196,96,0.11), rgba(255,196,96,0.0));
+  }
+  .ln {
+    width: 28px; flex-shrink: 0; text-align: right; padding-right: 12px;
+    font-family: Consolas, monospace; font-size: 12px;
+    color: rgba(245,205,145,0.26);
+  }
+  .ct {
+    font-family: 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
+    font-size: 16.5px; font-weight: 500; letter-spacing: 0.1px; white-space: pre;
+  }
+  .tok-k { color: #ea8ebd; }
+  .tok-v { color: #9ed8ff; }
+  .tok-f { color: #f7cf7d; }
+  .tok-s { color: #ff9478; }
+  .tok-n { color: #ffd77e; }
+  .tok-p { color: rgba(228,220,210,0.76); }
+  .tok-c { color: rgba(178,186,210,0.58); font-style: italic; }
+  .caret {
+    display: inline-block; color: #ffd275; margin-left: 1px;
+    font-size: 16px; font-weight: normal; vertical-align: -1px;
+    text-shadow: 0 0 8px rgba(255,200,100,0.8);
+  }
+
+  /* ===== 右侧信笺（直接写在夜空里，无笨重卡片框） ===== */
+  #letter-panel {
+    position: absolute; left: 1224px; top: 166px; width: 616px; height: 780px;
+  }
+  .l-aura {
+    position: absolute; left: -130px; top: -90px; right: -90px; bottom: -90px;
+    background: radial-gradient(ellipse at 52% 46%, rgba(10,5,14,0.80) 0%, rgba(10,5,14,0.52) 46%, rgba(10,5,14,0) 76%);
+    pointer-events: none;
+  }
+  .l-script-wrap { position: relative; margin-left: 6px; height: 136px; }
+  .l-script {
+    display: inline-block; white-space: nowrap;
+    font-family: 'GreatVibes', cursive; font-weight: 400;
+    font-size: 108px; line-height: 1.15;
+    filter: drop-shadow(0 6px 24px rgba(255,170,70,0.30));
+  }
+  .l-script span {
+    display: inline-block;
+    background: linear-gradient(180deg, #fff5da 6%, #f7cf80 56%, #d79c44 100%);
+    -webkit-background-clip: text; background-clip: text;
+    color: transparent;
+  }
+  .l-to {
+    position: relative; margin-top: 22px; margin-left: 10px;
+    font-family: 'LXGWKai', KaiTi, serif;
+    font-size: 35px; letter-spacing: 4px; color: #f7dca4;
+    text-shadow: 0 2px 16px rgba(255,170,70,0.22);
+    opacity: 0;
+  }
+  .l-rule {
+    position: relative; margin-top: 20px; margin-left: 12px; width: 64px; height: 1px;
+    background: linear-gradient(90deg, rgba(247,205,125,0.9), rgba(247,205,125,0));
+    opacity: 0;
+  }
+  .l-body {
+    position: relative; margin-top: 30px; margin-left: 8px;
+    font-family: 'LXGWKai', KaiTi, serif;
+    font-size: 31px; line-height: 2.02; letter-spacing: 2.5px;
+    color: rgba(255,246,230,0.95);
+    text-shadow: 0 2px 18px rgba(255,145,60,0.20), 0 1px 2px rgba(0,0,0,0.4);
+  }
+  .l-body .row { height: 62px; white-space: nowrap; }
+  .l-body .row span { display: inline-block; opacity: 0; }
+  .l-sign {
+    position: relative; margin-top: 34px; margin-right: 34px;
+    display: flex; justify-content: flex-end; align-items: center; gap: 24px;
+  }
+  .l-from {
+    font-family: 'LXGWKai', KaiTi, serif; font-size: 29px; letter-spacing: 3px;
+    color: rgba(248,224,182,0.92); opacity: 0;
+  }
+  .l-seal {
+    width: 62px; height: 62px; border-radius: 8px;
+    background: radial-gradient(circle at 35% 30%, #d32c26, #a61816 85%);
+    box-shadow: inset 0 0 0 2px rgba(255,236,214,0.62), 0 4px 22px rgba(210,40,30,0.42);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: 'SerifBlack', serif; font-weight: 900; font-size: 24px; line-height: 1.06;
+    color: #fff3e2; letter-spacing: 0px;
+    transform: rotate(-7deg) scale(0); opacity: 0;
+  }
+
+  /* 首屏轻提示 / 进度细线 */
+  #top-brand {
+    position: absolute; left: 52px; top: 56px;
+    display: flex; align-items: baseline; gap: 14px; opacity: 0;
+  }
+  #top-brand .t1 { font-family: 'SerifSemi', serif; font-size: 18px; letter-spacing: 6px; color: rgba(248,216,158,0.62); }
+  #top-brand .t2 { font-family: Georgia, serif; font-style: italic; font-size: 12px; letter-spacing: 2.5px; color: rgba(248,216,158,0.34); }
+
+  #progress-track {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+    background: rgba(255,255,255,0.03);
+  }
+  #progress-bar {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, rgba(255,110,60,0.5), rgba(255,206,120,0.85));
+  }
+
+  /* 右下角精致胶囊控制条（仅交互态显示，导出时隐藏） */
+  #hud {
+    position: fixed; right: 26px; bottom: 24px; z-index: 20;
+    display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; font-family: 'LXGWKai', sans-serif;
+    max-width: calc(100vw - 32px);
+    transition: opacity 0.45s ease; opacity: 0.86;
+  }
+  #hud:hover { opacity: 1; }
+  #hud.hidden { display: none; }
+  .hud-btn {
+    flex-shrink: 0; white-space: nowrap;
+    padding: 9px 16px; border-radius: 999px; cursor: pointer;
+    border: 1px solid rgba(255,206,128,0.34);
+    background: rgba(16,12,24,0.72); color: rgba(250,226,182,0.92);
+    font-size: 14px; letter-spacing: 2px; user-select: none;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 4px 18px rgba(0,0,0,0.28);
+    transition: background 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+  }
+  .hud-btn:hover { background: rgba(62,26,26,0.80); border-color: rgba(255,206,128,0.68); color: #fff2d6; }
+  .hud-btn.sound-off {
+    border-color: rgba(255,206,128,0.72); color: #ffe4ae;
+    background: linear-gradient(135deg, rgba(92,32,20,0.85), rgba(44,18,22,0.85));
+    box-shadow: 0 0 18px rgba(255,160,70,0.20), 0 4px 18px rgba(0,0,0,0.3);
+  }
+  .hud-btn.primary {
+    border-color: rgba(242,190,98,0.55); color: #ffe6b3;
+    background: linear-gradient(135deg, rgba(110,36,24,0.88), rgba(62,22,24,0.88));
+  }
+  @media (max-width: 820px) {
+    #hud { left: 14px; right: 14px; bottom: 16px; justify-content: center; gap: 8px; max-width: calc(100vw - 28px); }
+    .hud-btn { font-size: 12px !important; padding: 7px 12px !important; letter-spacing: 1px !important; }
+  }
+
+  /* 名字窗口期浮出的拨散小提示（平时完全隐藏，绝不遮挡画面） */
+  #sound-tip {
+    position: fixed; left: 50%; bottom: 11%; transform: translateX(-50%);
+    z-index: 18; font-family: 'LXGWKai', sans-serif; font-size: 15px; letter-spacing: 4px;
+    color: rgba(255,226,170,0.82); pointer-events: none; opacity: 0;
+    text-shadow: 0 2px 14px rgba(0,0,0,0.75), 0 0 20px rgba(255,170,70,0.25);
+  }
+
+  /* 回信弹窗（左填右看，海报先预览再保存） */
+  #reply-modal {
+    position: fixed; inset: 0; z-index: 50; display: none;
+    align-items: center; justify-content: center; padding: 20px;
+    background: rgba(8,5,14,0.74); backdrop-filter: blur(10px);
+  }
+  #reply-modal.show { display: flex; }
+  .reply-card {
+    width: 860px; max-width: 96vw; padding: 28px 30px; border-radius: 20px;
+    background: linear-gradient(160deg, #2b1419, #160e18);
+    border: 1px solid rgba(242,196,110,0.32);
+    color: #f7e3bd; font-family: 'LXGWKai', serif;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.6);
+    display: grid; grid-template-columns: 300px 1fr; gap: 28px; align-items: start;
+  }
+  .reply-card h3 { font-size: 24px; font-weight: 400; letter-spacing: 4px; margin-bottom: 10px; }
+  .reply-card p { font-size: 14px; color: rgba(247,227,189,0.68); line-height: 1.85; margin-bottom: 18px; }
+  .reply-card input, .reply-card textarea {
+    width: 100%; padding: 11px 13px; margin-bottom: 12px; border-radius: 10px;
+    border: 1px solid rgba(242,196,110,0.3); background: rgba(255,255,255,0.06);
+    color: #fff3dc; font-size: 16px; font-family: 'LXGWKai', serif; outline: none;
+  }
+  .reply-card textarea { resize: none; line-height: 1.7; }
+  .reply-card input:focus, .reply-card textarea:focus { border-color: rgba(242,196,110,0.72); }
+  .reply-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .reply-preview-box {
+    position: relative; width: 100%; max-width: 360px; margin: 0 auto; aspect-ratio: 3 / 4;
+    border-radius: 14px; overflow: hidden; background: rgba(10,6,14,0.65);
+    border: 1px solid rgba(242,196,110,0.24);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .reply-preview-box img { width: 100%; height: 100%; object-fit: contain; display: none; }
+  #reply-preview-tip { font-size: 15px; color: rgba(247,227,189,0.48); text-align: center; line-height: 2; letter-spacing: 2px; padding: 12px; }
+  @media (max-width: 760px) {
+    .reply-card { grid-template-columns: 1fr; width: 94vw; max-height: 92vh; overflow-y: auto; }
+    .reply-preview-box { max-width: 260px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="gl-canvas"></canvas>
+
+<div id="ui-stage">
+  <div id="top-brand">
+    <span class="t1">新岁来信</span><span class="t2">NEW YEAR LETTER · 2027</span>
+  </div>
+
+  <div id="code-panel">
+    <div class="cp-head">
+      <span class="cp-dot r"></span><span class="cp-dot y"></span><span class="cp-dot g"></span>
+      <span class="cp-title">new-year.js</span>
+      <span class="cp-badge">for you</span>
+    </div>
+    <div class="cp-body" id="code-body"></div>
+  </div>
+
+  <div id="letter-panel">
+    <div class="l-aura"></div>
+    <div class="l-script-wrap"><div class="l-script" id="l-script">Happy New Year</div></div>
+    <div class="l-to" id="l-to"></div>
+    <div class="l-rule" id="l-rule"></div>
+    <div class="l-body" id="l-body"></div>
+    <div class="l-sign">
+      <span class="l-from" id="l-from"></span>
+      <div class="l-seal" id="l-seal"></div>
+    </div>
+  </div>
+
+  <div id="progress-track"><div id="progress-bar"></div></div>
+</div>
+
+<div id="hud">
+  <div class="hud-btn" id="btn-replay">重播</div>
+  <div class="hud-btn" id="btn-code">纯净星空</div>
+  <div class="hud-btn sound-off" id="btn-sound">开启声音</div>
+  <div class="hud-btn primary" id="btn-save">收藏这封信</div>
+  <div class="hud-btn" id="btn-reply">回一盏灯</div>
+</div>
+<div id="sound-tip">鼠标划过名字 · 吹起金砂，松手复原</div>
+
+<div id="reply-modal">
+  <div class="reply-card">
+    <div>
+      <h3>回 TA 一盏灯</h3>
+      <p>写下你的名字和一句回信，凝成一张瑞雪朱门回灯信笺。先看预览，满意后保存图片发回给 TA，让这封信有来回。</p>
+      <input id="reply-name" type="text" maxlength="6" placeholder="你的名字（落款）" />
+      <textarea id="reply-text" rows="4" maxlength="64" placeholder="想说的话，比如：新岁也要常见面，等春暖花开我们聚一聚。"></textarea>
+      <div class="reply-actions">
+        <div class="hud-btn primary" id="reply-preview-btn">生成回灯海报</div>
+        <div class="hud-btn" id="reply-download" style="opacity:0.45">保存海报</div>
+        <div class="hud-btn" id="reply-close">关闭</div>
+      </div>
+    </div>
+    <div class="reply-preview-box">
+      <div id="reply-preview-tip">点左侧「生成回灯海报」<br/>先在这里看效果<br/>满意再保存发回给 TA</div>
+      <img id="reply-preview-img" alt="回灯海报预览" />
+    </div>
+  </div>
+</div>
+
+<script>window.__NYL_PRESET__=null;</script>
+<script>
+/*__APP_JS__*/
+</script>
+</body>
+</html>

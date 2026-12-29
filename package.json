@@ -1,0 +1,34 @@
+{
+  "name": "new-year-letter",
+  "version": "1.0.0",
+  "private": false,
+  "description": "新岁来信 · New Year Letter — 瑞雪朱门、金砂题名、灯下展信与回灯海报：纯静态单文件、离线可玩、无需后端的新年互动贺卡",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "new-year",
+    "interactive-card",
+    "threejs",
+    "webgl",
+    "creative-coding",
+    "single-file",
+    "offline"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "preview": "node scripts/preview.mjs",
+    "build:customizer": "node scripts/build-customizer.mjs",
+    "render": "node scripts/render-video.mjs",
+    "package:release": "node scripts/package-release.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.12",
+    "playwright-core": "^1.49.0"
+  }
+}
