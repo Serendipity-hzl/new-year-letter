@@ -2,6 +2,10 @@
 
 **写一封会下雪、会开花、能被「回一盏灯」的元旦信。**
 
+### 📮 不想看代码、只想马上写信？点这里下载 → **[定制器下载页（v1.0.0 Release）](https://github.com/Serendipity-hzl/new-year-letter/releases/latest)**
+
+下载 **`new-year-letter-customizer.html`**，双击用电脑浏览器打开就能填名字、实时预览、导出专属信 HTML（zip 完整分享包里也有中文命名的 `新岁来信-定制器.html`）。
+
 不需要服务器，不用部署网页，也不用联网。整封信就是一个 `.html` 文件——把信里的名字、正文和印章改成你想写的，直接通过微信、QQ 或邮件发给对方，对方双击用浏览器打开就能看。
 
 > 默认示例信收信人是「小梁」、寄信人是「阿梁」（作者写的第一封信）。想用你自己的名字，用下面的「制信局」定制器一分钟就能改好。
@@ -24,7 +28,7 @@
 
 ### 方式一：用「制信局」定制器（推荐给不写代码的朋友）
 
-1. 下载本仓库 Release 附件里的 **`新岁来信-定制器.html`**（或在本地运行 `npm run build:customizer` 自己生成）。
+1. 去 [最新 Release 下载页](https://github.com/Serendipity-hzl/new-year-letter/releases/latest) 下载 **`new-year-letter-customizer.html`**（或下载 zip 分享包解压出中文命名的 `新岁来信-定制器.html`，或在本地运行 `npm run build:customizer` 自己生成）。
 2. 双击它，用电脑上的 Chrome / Edge 打开（Mac 用 Safari / Chrome 也可以）。
 3. 左边填收信人、寄信人、印章和正文，也可以直接挑一个现成的心意模板再改改：
    - 给并肩一年的朋友
