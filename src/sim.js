@@ -255,29 +255,29 @@ const VEL_SHADER = `
         vec3 jitter = curlField(pos * 2.4, uTime * 2.4) * 0.40;
         acc += (wind + jitter) * (uPointer.w * 1.15 * indiv) * infl;
       } else {
-        // 指尖扇风拨沙：顺鼠标方向吹起顺滑金雾烟带、旋涡打卷、低阻尼滑翔，松手丝滑复原
-        float wAmt = clamp(uPointer.w / 155.0, 0.0, 1.25) * infl;
-        // 风力核心处大幅解除弹簧束缚（最高 97%），金砂真正飞得起来
-        acc -= toGoal * stiff * clamp(wAmt * 0.94, 0.0, 0.97);
-        // 风力核心处阻尼骤降到 2.4 左右，吹起的沙粒如烟般滑翔翻飞
-        localDamping = mix(localDamping, 2.35, clamp(wAmt * 1.25, 0.0, 1.0));
+        // 指尖扇风拨沙：顺手指方向吹起顺滑暖金沙带、松手丝滑复原（中阻尼防抱团重叠发白）
+        float wAmt = clamp(uPointer.w / 165.0, 0.0, 0.95) * infl;
+        // 风力核心处适度解除弹簧束缚，金砂吹得开但保留回位牵引
+        acc -= toGoal * stiff * clamp(wAmt * 0.92, 0.0, 0.95);
+        // 保留适度颗粒阻尼（不低到无摩擦抱团），吹开的沙粒分明、如烟似雾
+        localDamping = mix(localDamping, 4.4, clamp(wAmt * 1.2, 0.0, 1.0));
         float vLen = length(uPointerVel);
         vec3 vDir = vLen > 0.5 ? uPointerVel / vLen : vec3(1.0, 0.0, 0.0);
         vec3 outDir = dp / (sqrt(d2) + 0.12);
         vec3 windDir = normalize(vDir * 0.92 + outDir * 0.14 + vec3(0.0, 0.26, 0.04));
-        float windPower = uPointer.w * (0.85 + min(vLen * 0.06, 1.0));
-        acc += windDir * windPower * infl * 1.05;
+        float windPower = uPointer.w * (0.85 + min(vLen * 0.05, 0.8));
+        acc += windDir * windPower * infl * 0.88;
         // 旋涡湍流卷起烟绸感（收小幅度，轻拂成柔金纱而非把字吹碎）
-        acc += curlField(pos * 3.1, uPhysTime * 2.0) * (windPower * 0.30) * infl;
+        acc += curlField(pos * 3.1, uPhysTime * 2.0) * (windPower * 0.26) * infl;
       }
     }
 
     vel += acc * uDelta;
     // 指数阻尼（数值稳定）
     vel *= exp(-localDamping * uDelta);
-    // 限速保护：扇风与阵风都吹得开，但绝不飞出屏幕后回不来
+    // 限速保护：扇风与阵风都吹得开，但限速温和防止粒子冲过头在字心交汇叠白
     float sp = length(vel);
-    float maxSp = uPointer.w > 0.001 && uPointerRadius < 3.0 ? 10.5 : 45.0;
+    float maxSp = uPointer.w > 0.001 && uPointerRadius < 3.0 ? 7.2 : 45.0;
     if (sp > maxSp) vel *= maxSp / sp;
 
     gl_FragColor = vec4(vel, 1.0);

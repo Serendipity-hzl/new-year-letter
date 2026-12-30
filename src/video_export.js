@@ -7,6 +7,38 @@ function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
 function smooth(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
 function lerp(a, b, t) { return a + (b - a) * t; }
 
+/**
+ * 智能保存 Blob：移动端优先调起系统分享面板（iPhone 可直接「存储视频/存储图像」到相册或发微信），
+ * 桌面端或环境不支持时回退标准浏览器下载。
+ * 返回 'shared' | 'cancelled' | 'downloaded'
+ */
+export async function saveBlobSmart(blob, filename, preferShare) {
+  const wantShare = preferShare !== undefined
+    ? !!preferShare
+    : (typeof window !== 'undefined' && ((('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0) || window.innerWidth <= 820));
+  if (wantShare && typeof navigator !== 'undefined' && navigator.share && typeof File !== 'undefined') {
+    try {
+      const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+      if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file] });
+        return 'shared';
+      }
+    } catch (err) {
+      // 用户主动取消系统分享面板：安静返回，不强行触发下载打扰
+      if (err && err.name === 'AbortError') return 'cancelled';
+      // 其余错误（如部分内置 WebView 不支持 file 分享）继续走下方回退下载
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { try { document.body.removeChild(a); URL.revokeObjectURL(url); } catch (e) {} }, 2500);
+  return 'downloaded';
+}
+
 // 让出主线程的宏任务（MessageChannel 不受 setTimeout 嵌套 4ms 钳制，逐帧让出 UI 几乎零额外开销）
 function createYielder() {
   let port = null;
@@ -99,8 +131,23 @@ function roundRectPath(g, x, y, w, h, r) {
   g.closePath();
 }
 
+// 生成符合 ISO 14496-3 的 2 字节 AudioSpecificConfig（AAC-LC）
+function makeAacAudioSpecificConfig(sampleRate, numberOfChannels) {
+  const freqTable = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+  let idx = freqTable.indexOf(sampleRate);
+  if (idx < 0) idx = 4;
+  const objType = 2; // AAC LC
+  const byte0 = ((objType & 0x1f) << 3) | ((idx >> 1) & 0x07);
+  const byte1 = ((idx & 0x01) << 7) | ((numberOfChannels & 0x0f) << 3);
+  return new Uint8Array([byte0, byte1]);
+}
+
 // 与 src/main.js 的 updateUI(t) 完全同一组公式，把左上角品牌字与代码窗精确画到视频合成帧上
 export function drawStageOverlay(g, t, W, H, scriptLines, hideCode) {
+  if (W / H < 1.05) {
+    drawPortraitOverlay(g, t, W, H, scriptLines, hideCode);
+    return;
+  }
   const s = W / 1920;
   g.save();
   g.scale(s, s);
@@ -251,6 +298,105 @@ export function drawStageOverlay(g, t, W, H, scriptLines, hideCode) {
   g.restore(); // stage scale
 }
 
+// 竖屏导出叠加层：与手机页面一致的品牌小签 + 顶部单行施法胶囊（只显示当前一句代码，绝不遮挡牡丹与名字，尾帧平滑隐去）
+function drawPortraitOverlay(g, t, W, H, scriptLines, hideCode) {
+  const s = W / 402; // 以 402 逻辑宽为设计基准等比缩放
+  const Hcss = H / s;
+  const leftCss = W / s * 0.055;
+  const brandTopCss = Math.max(14, Hcss * 0.018);
+  const t1fsCss = Math.max(12.5, 402 * 0.034);
+
+  g.save();
+  g.scale(s, s);
+
+  const brandOp = smooth(0.0, 0.6, t) * 0.9;
+  if (brandOp > 0.002) {
+    g.save();
+    g.globalAlpha = brandOp;
+    g.textBaseline = 'top';
+    g.textAlign = 'left';
+    if ('letterSpacing' in g) g.letterSpacing = '3px';
+    g.font = `600 ${t1fsCss.toFixed(1)}px SerifSemi, serif`;
+    g.fillStyle = 'rgba(248,216,158,0.78)';
+    g.fillText('新岁来信', leftCss, brandTopCss);
+    const t1w = g.measureText('新岁来信').width + 8;
+    if ('letterSpacing' in g) g.letterSpacing = '1.4px';
+    g.font = 'italic 8.8px Georgia, serif';
+    g.fillStyle = 'rgba(248,216,158,0.44)';
+    g.fillText('NEW YEAR LETTER · 2027', leftCss + t1w, brandTopCss + 4);
+    g.restore();
+  }
+
+  const retireV = smooth(TL.finaleStart + 0.4, TL.finaleStart + 2.0, t);
+  if (hideCode || !scriptLines || !scriptLines.length || retireV >= 0.999) { g.restore(); return; }
+
+  const cpIn = smooth(0.0, 0.45, t);
+  const panelAlpha = cpIn * lerp(0.96, 0, retireV);
+  if (panelAlpha <= 0.003) { g.restore(); return; }
+
+  const capW = 402 * 0.84, capH = 30;
+  const capX = leftCss, capY = brandTopCss + t1fsCss + 7 - retireV * 14;
+  g.save();
+  g.globalAlpha = panelAlpha;
+  roundRectPath(g, capX, capY, capW, capH, 15);
+  const bgGrad = g.createLinearGradient(capX, capY, capX + capW, capY + capH);
+  bgGrad.addColorStop(0, 'rgba(16,14,28,0.68)');
+  bgGrad.addColorStop(1, 'rgba(12,11,22,0.52)');
+  g.fillStyle = bgGrad; g.fill();
+  g.strokeStyle = 'rgba(255,208,132,0.22)'; g.lineWidth = 1; g.stroke();
+
+  // 左侧 >_ 前缀与右侧展开小标记
+  g.font = '600 11px Consolas, monospace';
+  g.fillStyle = 'rgba(255,206,120,0.86)';
+  g.textAlign = 'left'; g.textBaseline = 'middle';
+  g.fillText('>_', capX + 11, capY + capH * 0.5 + 0.5);
+  g.font = '13px sans-serif';
+  g.fillStyle = 'rgba(255,214,150,0.52)';
+  g.fillText('⌄', capX + capW - 19, capY + capH * 0.5 + 1);
+
+  // 当前正在书写的代码行
+  let curLn = null;
+  for (let i = scriptLines.length - 1; i >= 0; i--) {
+    const ln = scriptLines[i];
+    if (!ln.blank && t >= ln.typeAt[0] + 0.05) { curLn = ln; break; }
+  }
+  if (!curLn) curLn = scriptLines.find(l => !l.blank) || scriptLines[0];
+
+  const [t0, t1] = curLn.typeAt;
+  const prog = clamp((t - t0) / (t1 - t0), 0, 1);
+  const total = curLn.toks.reduce((sum, tk) => sum + Array.from(tk[1]).length, 0);
+  let budget = t >= t1 ? total : Math.floor(total * prog + 1e-6);
+
+  g.save();
+  roundRectPath(g, capX + 33, capY + 2, capW - 64, capH - 4, 6);
+  g.clip();
+  g.font = '500 11px "Cascadia Code", "JetBrains Mono", Consolas, monospace';
+  g.textAlign = 'left'; g.textBaseline = 'middle';
+  let cx = capX + 35;
+  const cy = capY + capH * 0.5 + 0.5;
+  for (const [cls, str] of curLn.toks) {
+    if (budget <= 0) break;
+    const chars = Array.from(str);
+    const take = Math.min(chars.length, budget);
+    const sub = chars.slice(0, take).join('');
+    if (sub) {
+      g.fillStyle = TOK_COLORS[cls] || TOK_COLORS.p;
+      g.fillText(sub, cx, cy);
+      cx += g.measureText(sub).width;
+    }
+    budget -= take;
+    if (budget > 0 && take < chars.length) budget = 0;
+  }
+  const showCaret = (t >= t0 && t < t1) || (t >= t1 && t < t1 + 1.6 && Math.floor(t * 4) % 2 === 0);
+  if (showCaret) {
+    g.fillStyle = '#ffd275';
+    g.fillRect(cx + 2, cy - 6.5, 2, 13);
+  }
+  g.restore();
+  g.restore();
+  g.restore(); // 退出 drawPortraitOverlay 顶部的 g.save()（scale(s, s)），防止 2D 矩阵跨帧累乘放大
+}
+
 /**
  * 浏览器内离线逐帧导出 MP4（H.264 High + AAC）
  * 返回 { buffer: ArrayBuffer, hasAudio: bool, width, height, duration, frames, elapsedMs, codec }
@@ -304,7 +450,23 @@ export async function runMp4Export(opts) {
 
           audioEncoder = new AudioEncoder({
             output: (chunk, meta) => {
-              audioChunks.push({ chunk, meta });
+              // WebKit Bug #302253 workaround：iOS/Safari 的 AudioEncoder 返回的 decoderConfig.description 可能是整个 esds box
+              // 而非规范的 AudioSpecificConfig，直接 mux 进 MP4 会被播放器识别成 22050Hz/0声道 造成整段无声。
+              // 这里统一强制改写为标准的 AAC-LC 44.1kHz 立体声 AudioSpecificConfig（字节 [0x12, 0x10]）。
+              let cleanMeta = meta;
+              if (meta && meta.decoderConfig) {
+                cleanMeta = {
+                  ...meta,
+                  decoderConfig: {
+                    ...meta.decoderConfig,
+                    codec: 'mp4a.40.2',
+                    sampleRate: 44100,
+                    numberOfChannels: 2,
+                    description: makeAacAudioSpecificConfig(44100, 2),
+                  },
+                };
+              }
+              audioChunks.push({ chunk, meta: cleanMeta });
             },
             error: (e) => { encoderError = e; },
           });
@@ -385,9 +547,14 @@ export async function runMp4Export(opts) {
       if (!hasAudio) return;
       while (audioIdx < audioChunks.length) {
         const c = audioChunks[audioIdx];
+        if (!c) { audioIdx++; continue; }
         const ts = c.chunk.timestamp;
         if (maxTsUs !== null && ts > maxTsUs) break;
-        muxer.addAudioChunk(c.chunk, c.meta);
+        // 若编码器首帧未附带 decoderConfig，兜底补齐标准 AAC-LC 描述字节，保证 MP4 esds 可正确解析
+        const metaToUse = c.meta && c.meta.decoderConfig
+          ? c.meta
+          : (audioIdx === 0 ? { decoderConfig: { codec: 'mp4a.40.2', sampleRate: 44100, numberOfChannels: 2, description: makeAacAudioSpecificConfig(44100, 2) } } : c.meta);
+        muxer.addAudioChunk(c.chunk, metaToUse);
         try { c.chunk.close(); } catch (_) {}
         audioChunks[audioIdx] = null;
         audioIdx++;
@@ -401,8 +568,13 @@ export async function runMp4Export(opts) {
       const t = f / fps;
       renderFrame(t);
       // 必须在同一同步 tick 内抓取 WebGL canvas（preserveDrawingBuffer=false 下提交后仍有效）
+      // 每帧显式重置 2D 变换矩阵，杜绝任何叠加层变换跨帧残留
+      g2d.setTransform(1, 0, 0, 1, 0, 0);
+      g2d.globalAlpha = 1;
       g2d.drawImage(glCanvas, 0, 0, width, height);
       drawStageOverlay(g2d, t, width, height, scriptLines, hideCode);
+      g2d.setTransform(1, 0, 0, 1, 0, 0);
+      g2d.globalAlpha = 1;
 
       const ts = Math.round(f * 1000000 / fps);
       const dur = Math.round((f + 1) * 1000000 / fps) - ts;

@@ -298,7 +298,8 @@ export function createPaperLetter(cfg) {
     jobs.push(buildCharJob(lineText, 43, 'LXGWKai, KaiTi, serif', inkColor, 168, y, 'left', t0, t1, 500));
   });
 
-  jobs.push(buildCharJob(`${cfg.from} 敬上`, 35, 'LXGWKai, KaiTi, serif', inkColor, 884, 598, 'right', TL.letterSign[0], TL.letterSign[1], 200));
+  // 落款以朱印中心 x=792 居中，无论 2 字或 4 字落款都整齐落在朱印正上方（长落款自动按 maxW 缩放不挤正文）
+  jobs.push(buildCharJob(`${cfg.from} 敬上`, 35, 'LXGWKai, KaiTi, serif', inkColor, 792, 596, 'center', TL.letterSign[0], TL.letterSign[1], 232));
 
   let lastDrawnT = -1;
   let inkDirtyOutside = true; // 离开尾帧期间标记画布已失效，下次进入必须清空并重画
@@ -381,6 +382,7 @@ export function createPaperLetter(cfg) {
     uniform float uTime;
     uniform vec3 uLampPos;
     uniform float uLampPower;
+    uniform float uPaperFill;
     uniform float uReveal;
     varying vec2 vUv;
     varying vec3 vWorldPos;
@@ -410,11 +412,15 @@ export function createPaperLetter(cfg) {
       float cloud = 0.5 + 0.5 * sin(vUv.x * 37.0 + sin(vUv.y * 29.0) * 2.0) * cos(vUv.y * 31.0);
       float trans = pow(max(dot(-N, L), 0.0), 1.2) * (0.25 + 0.25 * cloud);
       float att = 1.0 / (1.0 + 0.115 * d * d);
-      vec3 warmLight = vec3(1.24, 0.76, 0.34) * uLampPower * att * (0.24 + 1.10 * ndl + trans * 0.55) * 2.25;
+      // 主灯笼暖色点光：近灯左侧受烛火暖金照耀、向右自然衰减入暖茶色夜影（绝不均匀惨白）
+      // 竖屏下 uPaperFill>0 时平滑切换为柔和暖白灯色温，避免高亮度橙黄叠加把宣纸变成牛皮纸色（uPaperFill=0 与原式完全一致）
+      vec3 lampTint = mix(vec3(1.24, 0.76, 0.34), vec3(1.10, 0.96, 0.80), uPaperFill);
+      vec3 warmLight = lampTint * uLampPower * att * (0.24 + 1.10 * ndl + trans * 0.55) * 2.25;
 
       // 夜色冷环境光（未被灯照亮的右边缘带一丝幽蓝夜调，冷暖对比）
       vec3 ambient = vec3(0.072, 0.078, 0.118);
       vec3 col = albedo * (ambient + warmLight);
+      col += albedo * uPaperFill * vec3(0.10, 0.095, 0.085); // 严格按 albedo 比例补底光，墨迹永远浓黑不浮白
 
       // 纸面细微厚度与古旧边缘晕影（让宣纸有实物纸的厚度与呼吸感，不像平面 UI）
       float edgeD = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
@@ -438,6 +444,7 @@ export function createPaperLetter(cfg) {
       uTime: { value: 0 },
       uLampPos: { value: new THREE.Vector3(STAGE_X - 3.05, 0.15, 2.6) },
       uLampPower: { value: 1.0 },
+      uPaperFill: { value: 0 },
       uReveal: { value: 0 },
     },
     vertexShader: PAPER_VERT, fragmentShader: PAPER_FRAG,
@@ -447,6 +454,7 @@ export function createPaperLetter(cfg) {
   paperMesh.renderOrder = 20; // 先绘制宣纸本体，确保纸面印章/举印在其后叠加不被半透明宣纸盖住
   // 尾帧宣纸位置：画面右中，左边缘朝向主灯
   const PAPER_CENTER = new THREE.Vector3(STAGE_X + 2.32, 0.18, 0.9);
+  const PORTRAIT_PAPER_CENTER = new THREE.Vector3(STAGE_X, -0.55, 1.8);
   paperMesh.position.copy(PAPER_CENTER);
   paperMesh.rotation.set(-0.055, 0.27, -0.018);
   group.add(paperMesh);
@@ -711,7 +719,7 @@ export function createPaperLetter(cfg) {
 
   // ---------- 每帧更新 ----------
   const tmpLampTarget = new THREE.Vector3();
-  function update(t, lampFlamePos, lampGlow = 1.0, projScale = 900) {
+  function update(t, lampFlamePos, lampGlow = 1.0, projScale = 900, portraitK = 0) {
     group.visible = t >= TL.finaleStart - 0.05;
     if (!group.visible) {
       lastDrawnT = -1;
@@ -719,12 +727,24 @@ export function createPaperLetter(cfg) {
       return;
     }
 
-    paperMesh.rotation.z = -0.018 + Math.sin(t * 0.72) * 0.012;
-    paperMesh.rotation.y = 0.27 + Math.sin(t * 0.48) * 0.012;
-    paperMesh.updateMatrixWorld();
+    // 竖屏专属摆位（portraitK = 0 时严格保持横屏定稿位置与呼吸摆动）：信纸移至舞台正中并正面迎人
+    const pk = Math.min(1, Math.max(0, portraitK || 0));
+    paperMesh.position.lerpVectors(PAPER_CENTER, PORTRAIT_PAPER_CENTER, pk);
+    paperMesh.rotation.z = (-0.018 + Math.sin(t * 0.72) * 0.012) * (1 - pk) + (-0.006 + Math.sin(t * 0.72) * 0.008) * pk;
+    paperMesh.rotation.y = (0.27 + Math.sin(t * 0.48) * 0.012) * (1 - pk) + (0.035 + Math.sin(t * 0.48) * 0.01) * pk;
+    paperMesh.rotation.x = -0.055 * (1 - pk) + (-0.035) * pk;
+    paperMesh.updateMatrixWorld(true);
 
     paperMat.uniforms.uTime.value = t;
-    if (lampFlamePos) paperMat.uniforms.uLampPos.value.copy(lampFlamePos);
+    // 竖屏（pk>0）纸面受光点插值到信纸左上方近处暖光位，还原「灯下宣纸」左上暖亮、右下柔茶的层次（横屏 pk=0 严格用真实火苗位置）
+    if (lampFlamePos) {
+      paperMat.uniforms.uLampPos.value.copy(lampFlamePos);
+      if (pk > 0) {
+        const warmPos = paperMesh.position.clone().add(new THREE.Vector3(-1.6, 2.1, 4.6));
+        paperMat.uniforms.uLampPos.value.lerp(warmPos, pk);
+      }
+    }
+    paperMat.uniforms.uPaperFill.value = pk;
     // 烛火呼吸微闪（确定性正弦）
     const flicker = 1.0 + 0.035 * Math.sin(t * 7.3) + 0.022 * Math.sin(t * 13.1);
     const ramp = Math.min(1, Math.max(0, (t - TL.paperReveal[0]) / 1.1));
@@ -780,7 +800,7 @@ export function createPaperLetter(cfg) {
     }
 
     // 体积光桥（灯口 → 宣纸左上受光区）
-    tmpLampTarget.copy(PAPER_CENTER).add(new THREE.Vector3(-0.7, 0.35, 0.1));
+    tmpLampTarget.copy(paperMesh.position).add(new THREE.Vector3(-0.7 * (1 - 0.85 * pk), 0.35, 0.1));
     const lp = lampFlamePos || new THREE.Vector3(STAGE_X - 3.05, 0.15, 2.6);
     const dir = tmpLampTarget.clone().sub(lp);
     const distL = dir.length();

@@ -112,7 +112,8 @@ const VERT = `
 
     // 尾帧 Slot 5：粒子只做极细小星尘（大散景与灯河由独立 Sprite 呈现，彻底杜绝叠成白云海）
     if (uBrushBoost > 0.01 && uMirror < 0.5) {
-      stretchLen = max(stretchLen, min(sp * 0.0030, baseSize * 6.2) * uBrushBoost);
+      // 拨沙拉伸收敛在 2.2 倍宽内：吹起的仍是一颗颗分明暖金砂粒，而不是长亮丝叠成白网
+      stretchLen = max(stretchLen, min(sp * 0.00095, baseSize * 2.2) * uBrushBoost);
     }
 
     vec2 offset = dir * position.x * (baseSize * 2.0 + stretchLen) + perp * position.y * baseSize * 2.0;
@@ -142,11 +143,13 @@ const VERT = `
 
     // 拨沙与聚名「离字雾化」：粒子偏离原字目标笔画越远，越化作稀薄金雾（远端烟带即使堆积也不烧白）；
     // 停留在原字位置的粒子 offD≈0 完全保持醇厚亮度！松手回流时则呈现「远雾如烟、近字点亮」的凝聚奇观！
-    if (uSlotB > 2.5 && uSlotB < 3.5 && uMirror < 0.5 && uMorphTime > 0.9) {
+    if (uSlotB > 2.5 && uSlotB < 3.5 && uMirror < 0.5 && uMorphTime > 0.75) {
       vec3 goalP = texture2D(tPosGoals, atlasUV(aUv, uSlotB)).xyz;
       float offD = length(pos - goalP);
-      float thinFog = 0.16 + 0.84 * exp(-offD * 2.4);
-      vAlpha *= mix(1.0, thinFog, smoothstep(0.04, 0.25, offD));
+      float thinFog = 0.09 + 0.91 * exp(-offD * 3.3);
+      vAlpha *= mix(1.0, thinFog, smoothstep(0.025, 0.18, offD));
+      // 拨沙活跃时适度柔化粒子总曝光，金砂保色不发白
+      vAlpha *= mix(1.0, 0.70, clamp(uBrushBoost, 0.0, 1.0));
     }
     vAlpha *= slot2AlphaMul * uCocoonDim;
     vUv = uv;

@@ -159,15 +159,19 @@ export function createEnvelopeCanvas(cfg) {
 
   x.fillStyle = '#8c1118';
   x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.font = `900 40px SerifBlack, serif`;
-  x.fillText('致', tagX + tagW / 2, tagY + 56);
   const nameChars = Array.from(cfg.to).slice(0, 4);
-  x.font = `900 ${nameChars.length <= 2 ? 72 : 54}px SerifBlack, serif`;
-  let ny = tagY + 142;
-  for (const ch of nameChars) { x.fillText(ch, tagX + tagW / 2, ny); ny += (nameChars.length <= 2 ? 86 : 62); }
-  x.font = `900 38px SerifBlack, serif`;
-  x.fillText('亲', tagX + tagW / 2, tagY + tagH - 116);
-  x.fillText('启', tagX + tagW / 2, tagY + tagH - 66);
+  const nc = nameChars.length;
+  // 按字数自适应纵向节奏：4 字名（如「亲爱的你」）字号 46、紧凑排在中段，与上下「致」「亲启」均留足 18px 呼吸缝不重叠
+  const topZhi = nc >= 4 ? 46 : 56;
+  x.font = `900 ${nc >= 4 ? 36 : 40}px SerifBlack, serif`;
+  x.fillText('致', tagX + tagW / 2, tagY + topZhi);
+  x.font = `900 ${nc >= 4 ? 46 : (nc === 3 ? 52 : 72)}px SerifBlack, serif`;
+  const stepNy = nc >= 4 ? 60 : (nc === 3 ? 72 : 86);
+  let ny = tagY + (nc >= 4 ? 104 : (nc === 3 ? 114 : 142));
+  for (const ch of nameChars) { x.fillText(ch, tagX + tagW / 2, ny); ny += stepNy; }
+  x.font = `900 ${nc >= 4 ? 36 : 38}px SerifBlack, serif`;
+  x.fillText('亲', tagX + tagW / 2, tagY + tagH - (nc >= 4 ? 102 : 116));
+  x.fillText('启', tagX + tagW / 2, tagY + tagH - (nc >= 4 ? 54 : 66));
   x.restore();
 
   return c;

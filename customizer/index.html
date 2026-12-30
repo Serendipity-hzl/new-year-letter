@@ -246,6 +246,7 @@
   .seg-btn:hover { border-color: rgba(214, 174, 102, 0.55); background: rgba(214, 174, 102, 0.1); }
   .seg-btn.active { background: rgba(196, 52, 42, 0.28); border-color: rgba(235, 120, 95, 0.7); color: #ffe9c8; }
   .seg-div { width: 1px; height: 18px; background: rgba(214, 174, 102, 0.2); margin: 0 4px; }
+  .mobile-break { display: none; }
   .status { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: rgba(247, 229, 192, 0.66); margin-left: 6px; }
   .status i { width: 7px; height: 7px; border-radius: 50%; background: #e2b05c; transition: background 0.2s; }
   .status.ready i { background: #7fd79a; }
@@ -289,6 +290,62 @@
     .layout { grid-template-columns: 1fr; }
     .stage-area { height: 62vh; min-height: 420px; }
   }
+
+  @media (max-width: 768px) {
+    body { padding: 12px 10px 24px; }
+    header.top { flex-wrap: nowrap; gap: 10px; margin-bottom: 12px; align-items: center; }
+    .brand { gap: 10px; min-width: 0; flex: 1; }
+    .brand > div { min-width: 0; }
+    .brand-seal { width: 42px; height: 42px; font-size: 18px; flex-shrink: 0; }
+    .brand h1 { font-size: 20px; letter-spacing: 2px; white-space: nowrap; }
+    .brand p { font-size: 9.8px; letter-spacing: 0; white-space: normal; line-height: 1.4; text-wrap: pretty; }
+    .offline-tag { display: none; }
+
+    .layout { display: flex; flex-direction: column; gap: 12px; }
+    .stage-panel { order: -1; position: sticky; top: 6px; z-index: 40; border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,0.55); min-width: 0; max-width: 100%; background: #1e1421; }
+    .toolbar { display: flex; flex-wrap: wrap; padding: 8px 10px; gap: 6px; overflow: hidden; min-width: 0; max-width: 100%; }
+    .toolbar::-webkit-scrollbar { display: none; }
+    #seg-times { display: contents; }
+    #seg-times [data-ratio] { order: -2; font-size: 11px; padding: 5px 12px; margin-right: 2px; }
+    .mobile-break { display: block; flex-basis: 100%; height: 0; order: 0; }
+    #seg-times [data-t] { order: 1; flex: 1 1 0; font-size: 11px; padding: 5px 4px; text-align: center; }
+    .seg-btn { border-radius: 999px; }
+    .seg-div { display: none; }
+    .status { display: none; }
+    .stage-area { height: auto; min-height: 0 !important; max-height: none; padding: 10px !important; }
+    .viewport-box { border-radius: 10px; transition: none; }
+    .stage-foot { padding: 6px 11px; font-size: 10.5px; line-height: 1.4; white-space: nowrap; justify-content: center; }
+    #active-seek-label { display: none; }
+
+    .paper-panel { padding: 18px 14px 20px; border-radius: 16px; }
+    .paper-head { margin-bottom: 12px; flex-wrap: nowrap; gap: 8px; align-items: baseline; }
+    .paper-head h2 { font-size: 18px; letter-spacing: 1.5px; white-space: nowrap; }
+    .paper-head span { font-size: 11px; white-space: nowrap; }
+    .tpl-btn { padding: 8px 9px; }
+    .tpl-btn b { font-size: 12.5px; }
+    .tpl-btn span { font-size: 10.5px; }
+    .btn-export { font-size: 18px; padding: 13px 14px; }
+    .btn-export-video { font-size: 16px; padding: 12px 14px; }
+
+    #cv-modal { padding: 12px; }
+    .cv-card { max-height: calc(100dvh - 24px); padding: 18px 16px 16px; border-radius: 16px; touch-action: pan-y; overscroll-behavior: contain; }
+    .cv-script { font-size: 20px; }
+    .cv-head h3 { font-size: 21px; margin: 3px 0 6px; letter-spacing: 2px; }
+    .cv-head p { font-size: 12px; line-height: 1.55; }
+    .cv-poster-script { font-size: 26px; }
+    .cv-poster-to { font-size: 36px; margin: 6px 0 12px; letter-spacing: 4px; }
+    .cv-poster-meta { font-size: 12px; }
+    .cv-poster-hint { font-size: 11px; margin-top: 10px; line-height: 1.6; }
+    #cv-stage-badge { font-size: 10px; padding: 3px 8px; top: 8px; right: 8px; }
+    #cv-options-row { gap: 8px; margin-top: 12px; align-items: stretch; }
+    .cv-quality-btn { min-width: 0; flex: 1 1 0; padding: 8px 10px; }
+    .cvq-title { font-size: 13.5px; letter-spacing: 0.5px; }
+    .cvq-sub { font-size: 10.5px; line-height: 1.45; }
+    .cv-audio-label { flex-basis: 100%; font-size: 13px; padding: 2px 4px; }
+    .cv-format-note { font-size: 11px; margin-top: 8px; }
+    .cv-actions { justify-content: center; gap: 8px; margin-top: 14px; }
+    .cv-btn { font-size: 13px; padding: 9px 16px; letter-spacing: 1px; }
+  }
 </style>
 </head>
 <body>
@@ -319,11 +376,11 @@
       <div class="row2">
         <div class="field">
           <label>收信人 <em id="cnt-to">2/4</em></label>
-          <input type="text" id="f-to" maxlength="8" placeholder="如：小梁" />
+          <input type="text" id="f-to" maxlength="8" placeholder="如：亲爱的你" />
         </div>
         <div class="field">
           <label>寄信人 <em id="cnt-from">2/4</em></label>
-          <input type="text" id="f-from" maxlength="8" placeholder="如：阿梁" />
+          <input type="text" id="f-from" maxlength="8" placeholder="如：鲸落余想" />
         </div>
       </div>
       <div class="hint">收信人会化作信封上的「亲启」名签、漫天金砂题名和信笺抬头。</div>
@@ -375,13 +432,14 @@
           <button class="seg-btn active" data-ratio="16:9" id="r-169">横屏 16:9</button>
           <button class="seg-btn" data-ratio="9:16" id="r-916">竖屏 9:16</button>
         </div>
+        <div class="mobile-break"></div>
         <div class="status" id="preview-status"><i></i><span id="preview-status-txt">正在展开信纸…</span></div>
       </div>
       <div class="stage-area" id="stage-area">
         <div class="viewport-box" id="viewport-box"></div>
       </div>
       <div class="stage-foot">
-        <div>右侧就是 TA 打开后的<b>真实画面</b>：可以直接用鼠标拨动金砂名字、点「开启声音」听配乐。</div>
+        <div>预览即 TA 收到的<b>真实画面</b> · 可直接拨动金砂名字</div>
         <div id="active-seek-label">当前段落：启封</div>
       </div>
     </section>
@@ -394,7 +452,7 @@
       <div>
         <div class="cv-script">Film for Someone</div>
         <h3>把这封信做成视频</h3>
-        <p>按左侧当前的收信人、正文、落款与印章生成 26 秒成片 MP4（带配乐与音效），先播放确认再保存。</p>
+        <p>按当前的收信人、正文、落款与印章生成 26 秒成片 MP4（带配乐与音效），先播放确认再保存。</p>
       </div>
       <div id="cv-close" title="关闭">×</div>
     </div>
@@ -416,11 +474,11 @@
     <div id="cv-options-row">
       <div class="cv-quality-btn active" data-w="1920" data-h="1080">
         <div class="cvq-title">1080P 高清（推荐）</div>
-        <div class="cvq-sub">1920×1080 · 码率 12Mbps，发抖音/小红书细节最佳</div>
+        <div class="cvq-sub">1920×1080 · 抖音/小红书首选</div>
       </div>
       <div class="cv-quality-btn" data-w="1280" data-h="720">
         <div class="cvq-title">720P 轻量</div>
-        <div class="cvq-sub">1280×720 · 码率 7Mbps，文件更小方便微信传</div>
+        <div class="cvq-sub">1280×720 · 微信传更轻便</div>
       </div>
       <label class="cv-audio-label"><input type="checkbox" id="cv-with-audio" checked /> 包含配乐与音效</label>
     </div>
@@ -453,7 +511,7 @@
 const BASE_HTML = /*__BASE_HTML_JSON__*/;
 
 const DEFAULT_PRESET = {
-  to: '小梁', from: '阿梁', sealText: '新岁', blessing: '岁岁常欢愉',
+  to: '亲爱的你', from: '鲸落余想', sealText: '新岁', blessing: '岁岁常欢愉',
   lines: ['把去年的遗憾留在昨夜，', '把新岁的心愿写进灯火。', '愿你眼里有光，心里有火，', '所行皆坦途，所遇皆温柔。'],
 };
 
@@ -541,7 +599,7 @@ function fillForm(p) {
 function buildSrcdoc(preset, seekSec, frameId) {
   let html = BASE_HTML;
   const safePreset = JSON.stringify(preset).replace(/</g, '\\u003c');
-  const inject = `window.__NYL_FRAME_ID__=${frameId};window.__NYL_SEEK__=${seekSec};window.__NYL_PRESET__=${safePreset};`;
+  const inject = `window.__NYL_FRAME_ID__=${frameId};window.__NYL_SEEK__=${seekSec};window.__NYL_PREVIEW_MODE__=true;window.__NYL_PRESET__=${safePreset};`;
   html = html.replace('window.__NYL_PRESET__=null;', () => inject);
   html = html.replace(/<title>[^<]*<\/title>/, () => `<title>新岁来信 · 致 ${preset.to}</title>`);
   return html;
@@ -553,20 +611,52 @@ function setStatus(loading, text) {
   $('preview-status-txt').textContent = text;
 }
 
+function applyVirtualIframeScale(iframe) {
+  if (!iframe) return;
+  const isP = activeRatio === '9:16';
+  const vw = isP ? 720 : 1280, vh = isP ? 1280 : 720;
+  const boxW = vpBox.clientWidth || vw;
+  const k = boxW / vw;
+  iframe.style.left = '0px';
+  iframe.style.top = '0px';
+  iframe.style.right = 'auto';
+  iframe.style.bottom = 'auto';
+  iframe.style.width = vw + 'px';
+  iframe.style.height = vh + 'px';
+  iframe.style.transformOrigin = '0 0';
+  iframe.style.transform = 'scale(' + k.toFixed(5) + ')';
+}
+
 function fitViewport() {
   const areaW = stageArea.clientWidth - 36;
   const areaH = stageArea.clientHeight - 36;
-  if (activeRatio === '16:9') {
-    let w = areaW, h = w * 9 / 16;
-    if (h > areaH) { h = areaH; w = h * 16 / 9; }
+  if (window.innerWidth <= 768) {
+    let w, h;
+    if (activeRatio === '16:9') {
+      w = Math.max(120, stageArea.clientWidth - 20);
+      h = Math.round(w * 9 / 16);
+    } else {
+      h = Math.min(270, Math.round(window.innerHeight * 0.32));
+      w = Math.round(h * 9 / 16);
+    }
     vpBox.style.width = Math.round(w) + 'px';
     vpBox.style.height = Math.round(h) + 'px';
+    stageArea.style.height = (Math.round(h) + 20) + 'px';
   } else {
-    let h = areaH, w = h * 9 / 16;
-    if (w > areaW) { w = areaW; h = w * 16 / 9; }
-    vpBox.style.width = Math.round(w) + 'px';
-    vpBox.style.height = Math.round(h) + 'px';
+    stageArea.style.height = '';
+    if (activeRatio === '16:9') {
+      let w = areaW, h = w * 9 / 16;
+      if (h > areaH) { h = areaH; w = h * 16 / 9; }
+      vpBox.style.width = Math.round(w) + 'px';
+      vpBox.style.height = Math.round(h) + 'px';
+    } else {
+      let h = areaH, w = h * 9 / 16;
+      if (w > areaW) { w = areaW; h = w * 16 / 9; }
+      vpBox.style.width = Math.round(w) + 'px';
+      vpBox.style.height = Math.round(h) + 'px';
+    }
   }
+  vpBox.querySelectorAll('iframe').forEach(applyVirtualIframeScale);
 }
 window.addEventListener('resize', fitViewport);
 
@@ -580,14 +670,14 @@ function spawnPreview() {
   iframe.setAttribute('allow', 'autoplay');
   liveIframes.set(iframe, { id: myId, seek, ready: false });
   vpBox.appendChild(iframe);
+  applyVirtualIframeScale(iframe);
 
   if (!frontIframe) {
     iframe.classList.add('front');
   } else {
     iframe.style.opacity = '0';
   }
-  iframe.srcdoc = buildSrcdoc(preset, seek, myId);
-  setStatus(true, '正在重写信笺并展开…');
+  iframe.srcdoc = buildSrcdoc(preset, seek, myId);  setStatus(true, '正在重写信笺并展开…');
   setTimeout(() => {
     const rec = liveIframes.get(iframe);
     if (rec && !rec.ready) promoteIframe(iframe);
@@ -749,6 +839,7 @@ let cvReqId = '';
 let cvActive = false;
 let cvPresetSnapshot = null;
 let cvBlobUrl = '';
+let cvBlobObj = null;
 let cvReqCounter = 0;
 
 function refreshCvPoster(preset) {
@@ -790,6 +881,7 @@ function cleanupCvVideo() {
   cvResultVideo.removeAttribute('src');
   try { cvResultVideo.load(); } catch (e) {}
   if (cvBlobUrl) { try { URL.revokeObjectURL(cvBlobUrl); } catch (e) {} cvBlobUrl = ''; }
+  cvBlobObj = null;
 }
 
 function resetCvIframeBlank() {
@@ -928,12 +1020,26 @@ function sendCvStartCmd(reqId) {
   }
 }
 
-$('cv-save-btn').addEventListener('click', () => {
+$('cv-save-btn').addEventListener('click', async () => {
   if (!cvBlobUrl || !cvPresetSnapshot) return;
   const cleanTo = String(cvPresetSnapshot.to || '').replace(/[\\/:*?"<>|]/g, '').trim() || 'TA';
+  const filename = `新岁来信-致${cleanTo}.mp4`;
+  const preferShare = (('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0 || window.innerWidth <= 820);
+  if (preferShare && cvBlobObj && navigator.share && typeof File !== 'undefined') {
+    try {
+      const file = new File([cvBlobObj], filename, { type: 'video/mp4' });
+      if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file] });
+        showToast('已调起系统分享，可直接存相册或发给朋友');
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+  }
   const a = document.createElement('a');
   a.href = cvBlobUrl;
-  a.download = `新岁来信-致${cleanTo}.mp4`;
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   setTimeout(() => { try { a.remove(); } catch (e) {} }, 200);
@@ -964,7 +1070,8 @@ window.addEventListener('message', (ev) => {
     cvReqId = '';
     try { resetCvIframeBlank(); } catch (e) {}
     cleanupCvVideo();
-    cvBlobUrl = URL.createObjectURL(new Blob([d.buffer], { type: 'video/mp4' }));
+    cvBlobObj = new Blob([d.buffer], { type: 'video/mp4' });
+    cvBlobUrl = URL.createObjectURL(cvBlobObj);
     cvResultVideo.src = cvBlobUrl;
     const m = d.meta || {};
     const sizeMb = ((m.byteLength || d.buffer.byteLength || 0) / 1024 / 1024).toFixed(1);

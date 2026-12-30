@@ -1,4 +1,6 @@
 // 正片页面「导出视频」弹窗控制器（先预览再保存，防竞态令牌、串音自动规避）
+import { saveBlobSmart } from './video_export.js';
+
 export function initVideoExportModal(ctx) {
   const { performMp4Export, probeSupport, drawCoverTo, silenceMainAudio, getRecipient } = ctx;
   const $ = id => document.getElementById(id);
@@ -24,19 +26,55 @@ export function initVideoExportModal(ctx) {
   const btnSave = $('video-save-btn');
   const qualityBtns = Array.from(modal.querySelectorAll('.video-quality-btn'));
   const audioChk = $('video-with-audio');
+  const previewBox = $('video-preview-box');
+  const noteEl = $('video-format-note');
+  const aspectTabs = Array.from(modal.querySelectorAll('.video-aspect-tab'));
 
   let state = 'idle'; // idle | running | done
   let runSeq = 0;
   let activeCancel = null;
   let lastBlobUrl = '';
+  let lastBlob = null;
   let selectedSize = { w: 1920, h: 1080 };
+  let activeAspect = '16:9';
 
   function setQuality(w, h) {
     selectedSize = { w, h };
     for (const b of qualityBtns) {
       const bw = Number(b.getAttribute('data-w'));
-      b.classList.toggle('active', bw === w);
+      const bh = Number(b.getAttribute('data-h'));
+      b.classList.toggle('active', bw === w && bh === h);
     }
+  }
+
+  function applyAspect(r, updatePreview = true) {
+    activeAspect = r === '9:16' ? '9:16' : '16:9';
+    modal.classList.toggle('asp-portrait', activeAspect === '9:16');
+    for (const t of aspectTabs) t.classList.toggle('active', t.getAttribute('data-ratio') === activeAspect);
+    const b1 = $('vq-1'), b2 = $('vq-2');
+    if (!b1 || !b2) return;
+    if (activeAspect === '9:16') {
+      b1.setAttribute('data-w', '1080'); b1.setAttribute('data-h', '1920');
+      b1.querySelector('.vq-title').textContent = '1080P 竖屏（推荐）';
+      b1.querySelector('.vq-sub').textContent = '1080×1920 · 与手机竖屏一致，适合抖音';
+      b2.setAttribute('data-w', '720'); b2.setAttribute('data-h', '1280');
+      b2.querySelector('.vq-title').textContent = '720P 竖屏轻量';
+      b2.querySelector('.vq-sub').textContent = '720×1280 · 体积更小，导出更快';
+      previewBox.style.aspectRatio = '9 / 16';
+      if (noteEl) noteEl.textContent = '格式：MP4（H.264 + AAC 立体声）· 26 秒 · 30fps · 竖屏 9:16 · 导出期间请保持本页面在前台';
+      setQuality(1080, 1920);
+    } else {
+      b1.setAttribute('data-w', '1920'); b1.setAttribute('data-h', '1080');
+      b1.querySelector('.vq-title').textContent = '1080P 高清（推荐）';
+      b1.querySelector('.vq-sub').textContent = '1920×1080 · 细节饱满，适合收藏与发平台';
+      b2.setAttribute('data-w', '1280'); b2.setAttribute('data-h', '720');
+      b2.querySelector('.vq-title').textContent = '720P 轻量';
+      b2.querySelector('.vq-sub').textContent = '1280×720 · 体积更小，导出速度更快';
+      previewBox.style.aspectRatio = '16 / 9';
+      if (noteEl) noteEl.textContent = '格式：MP4（H.264 + AAC 立体声）· 26 秒 · 30fps · 横屏 16:9 · 导出期间请保持本页面在前台';
+      setQuality(1920, 1080);
+    }
+    if (updatePreview) refreshCover();
   }
 
   function showState(s) {
@@ -64,7 +102,7 @@ export function initVideoExportModal(ctx) {
 
   function refreshCover() {
     try {
-      drawCoverTo(stageCanvas);
+      drawCoverTo(stageCanvas, selectedSize.w, selectedSize.h);
     } catch (e) {
       const g = stageCanvas.getContext('2d');
       g.fillStyle = '#140b18'; g.fillRect(0, 0, stageCanvas.width, stageCanvas.height);
@@ -76,12 +114,16 @@ export function initVideoExportModal(ctx) {
     resultVideo.removeAttribute('src');
     try { resultVideo.load(); } catch (e) {}
     if (lastBlobUrl) { try { URL.revokeObjectURL(lastBlobUrl); } catch (e) {} lastBlobUrl = ''; }
+    lastBlob = null;
   }
 
   function openModal(e) {
     if (e) e.stopPropagation();
     errorTip.style.display = 'none';
     clearResultVideo();
+    // 手机竖屏下默认导出竖屏 9:16（与屏幕上看到的画面一致）；桌面默认横屏 16:9，也可一键切换
+    const isP = window.innerWidth / Math.max(1, window.innerHeight) < 1.05;
+    applyAspect(isP ? '9:16' : '16:9', false);
     refreshCover();
     showState('idle');
     modal.classList.add('show');
@@ -99,6 +141,13 @@ export function initVideoExportModal(ctx) {
   btnCloseX.addEventListener('click', closeModal);
   btnCloseBtm.addEventListener('click', closeModal);
   modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+
+  for (const t of aspectTabs) {
+    t.addEventListener('click', () => {
+      if (state !== 'idle') return;
+      applyAspect(t.getAttribute('data-ratio'), true);
+    });
+  }
 
   for (const b of qualityBtns) {
     b.addEventListener('click', () => {
@@ -164,7 +213,8 @@ export function initVideoExportModal(ctx) {
       if (mySeq !== runSeq) return;
 
       clearResultVideo();
-      lastBlobUrl = URL.createObjectURL(new Blob([res.buffer], { type: 'video/mp4' }));
+      lastBlob = new Blob([res.buffer], { type: 'video/mp4' });
+      lastBlobUrl = URL.createObjectURL(lastBlob);
       resultVideo.src = lastBlobUrl;
       const sizeMb = (res.byteLength / 1024 / 1024).toFixed(1);
       const sec = (res.elapsedMs / 1000).toFixed(1);
@@ -173,7 +223,14 @@ export function initVideoExportModal(ctx) {
       line1.textContent = `已生成 ${res.width}×${res.height} 高清成片 · ${sizeMb} MB · ${res.hasAudio ? '含配乐与音效' : '纯画面无配乐'} · 耗时 ${sec} 秒。`;
       const line2 = document.createElement('div');
       line2.style.cssText = 'opacity:.68;font-size:12.5px;margin-top:4px;';
-      line2.textContent = res.warning ? `${res.warning}。可点上方播放器试听确认，满意再保存。` : '点上方播放器播放试听确认效果，满意后点击下方「保存 MP4 视频」。';
+      if (!res.hasAudio || res.warning) {
+        line2.style.cssText = 'font-size:12.5px;margin-top:5px;color:#ffb894;line-height:1.65;';
+        line2.textContent = res.warning
+          ? `提示：${res.warning}。可点「保存 MP4 视频」存到相册后播放确认，或改用电脑浏览器导出带配乐版。`
+          : '提示：当前浏览器未返回可用音轨，本次为纯画面视频。你仍可保存画面，或改用电脑浏览器导出带配乐版。';
+      } else {
+        line2.textContent = '点上方播放器播放确认效果，满意后点下方「保存 MP4 视频」存到相册或直接分享给朋友。';
+      }
       doneInfo.appendChild(line1); doneInfo.appendChild(line2);
       showState('done');
     } catch (err) {
@@ -191,20 +248,28 @@ export function initVideoExportModal(ctx) {
     }
   });
 
-  btnSave.addEventListener('click', () => {
-    if (!lastBlobUrl) return;
+  btnSave.addEventListener('click', async () => {
+    if (!lastBlob) return;
     const to = String(getRecipient() || '').replace(/[\\/:*?"<>|]/g, '').trim();
-    const a = document.createElement('a');
-    a.href = lastBlobUrl;
-    a.download = to ? `新岁来信-致${to}.mp4` : '新岁来信-新岁祝福.mp4';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { try { document.body.removeChild(a); } catch (e) {} }, 200);
+    const filename = to ? `新岁来信-致${to}.mp4` : '新岁来信-新岁祝福.mp4';
+    const oldTxt = btnSave.textContent;
+    try {
+      btnSave.textContent = '正在调起保存…';
+      const how = await saveBlobSmart(lastBlob, filename);
+      if (how === 'shared') {
+        btnSave.textContent = '已分享 / 已存相册';
+        setTimeout(() => { btnSave.textContent = oldTxt; }, 1800);
+        return;
+      }
+    } finally {
+      if (btnSave.textContent === '正在调起保存…') btnSave.textContent = oldTxt;
+    }
+    btnSave.textContent = oldTxt;
   });
 
   // 弹窗内播放成片时自动把正片声音静音，防止双重音乐叠在一起
   resultVideo.addEventListener('play', () => silenceMainAudio());
 
-  setQuality(1920, 1080);
+  applyAspect('16:9', false);
   return { openModal };
 }

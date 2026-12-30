@@ -1636,15 +1636,27 @@ export function createSnowPalace(THREE_NS, scene, camera) {
   };
 
   // 把一个四边形贴到相机前方深度 D 平面（按屏幕 UV u0,v0,u1,v1）
+  // 记录原始 UV 参数：当 camera.aspect 因手机横竖切换或导出画幅切换而改变时，实时重排所有背景宫阙 Quad，绝不挤在中间或散架
+  const placedQuads = [];
+  let lastPlacedAspect = -1;
+  function placeQuadItem(it, aspect) {
+    const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * it.D;
+    const halfW = halfH * aspect;
+    it.mesh.position.set(((it.u0 + it.u1) * 0.5 - 0.5) * 2 * halfW, ((it.v0 + it.v1) * 0.5 - 0.5) * 2 * halfH, -it.D);
+    it.mesh.scale.set((it.u1 - it.u0) * 2 * halfW, (it.v1 - it.v0) * 2 * halfH, 1);
+  }
+  function layoutPlacedQuads(aspect) {
+    for (const it of placedQuads) placeQuadItem(it, aspect);
+    shared.uAspect.value = aspect;
+  }
   function addQuadMat(mat, u0, v0, u1, v1, order) {
     const D = 80;
-    const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * D;
-    const halfW = halfH * camera.aspect;
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
-    mesh.position.set(((u0 + u1) * 0.5 - 0.5) * 2 * halfW, ((v0 + v1) * 0.5 - 0.5) * 2 * halfH, -D);
-    mesh.scale.set((u1 - u0) * 2 * halfW, (v1 - v0) * 2 * halfH, 1);
     mesh.frustumCulled = false;
     mesh.renderOrder = order;
+    const item = { mesh, u0, v0, u1, v1, D };
+    placedQuads.push(item);
+    placeQuadItem(item, camera.aspect || (16 / 9));
     root.add(mesh);
     return mesh;
   }
@@ -2308,14 +2320,19 @@ export function createSnowPalace(THREE_NS, scene, camera) {
     });
     const q = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), glowMat);
     // 放在相机局部 z=-50（比主灯/木牌/流苏远得多），开 depthTest 后自动让开主体，只照亮远处背景
-    const D = 50, halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * D, halfW = halfH * camera.aspect;
-    q.position.set(((0.12 + 0.48) * 0.5 - 0.5) * 2 * halfW, ((0.06 + 0.78) * 0.5 - 0.5) * 2 * halfH, -D);
-    q.scale.set(0.36 * 2 * halfW, 0.72 * 2 * halfH, 1);
+    const D = 50;
+    const item = { mesh: q, u0: 0.12, v0: 0.06, u1: 0.48, v1: 0.78, D };
+    placedQuads.push(item);
+    placeQuadItem(item, camera.aspect || (16 / 9));
     q.frustumCulled = false; q.renderOrder = -20; // 在宫墙(-1030/-960)之后绘制，靠深度测试避开所有主体
     root.add(q);
   }
 
   function update(t, opts = {}) {
+    if (Math.abs(camera.aspect - lastPlacedAspect) > 1e-6) {
+      lastPlacedAspect = camera.aspect;
+      layoutPlacedQuads(camera.aspect);
+    }
     const wallJoinVis = camera.aspect < 1.45;
     if (wallJoinLayer.a.visible !== wallJoinVis) { wallJoinLayer.a.visible = wallJoinVis; wallJoinLayer.bMesh.visible = wallJoinVis; }
     shared.uTime.value = t;

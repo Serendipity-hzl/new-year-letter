@@ -136,8 +136,8 @@ export function parseConfig() {
     return pv !== undefined && pv !== null ? String(pv) : '';
   };
 
-  const to = cleanStr(pStr('to'), 4) || '小梁';
-  const from = cleanStr(pStr('from'), 4) || '阿梁';
+  const to = cleanStr(pStr('to'), 4) || '亲爱的你';
+  const from = cleanStr(pStr('from'), 4) || '鲸落余想';
   const themeKey = THEMES[q.get('theme')] ? q.get('theme') : 'vermilion';
   const auto = q.get('auto') !== '0';
   const clean = q.get('clean') === '1';

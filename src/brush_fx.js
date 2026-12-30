@@ -39,7 +39,7 @@ export function createBrushFX() {
         float d2 = dot(p, p);
         if (d2 > 1.0) discard;
         float glow = exp(-d2 * 3.4);
-        gl_FragColor = vec4(vec3(1.45, 0.88, 0.28) * glow * vAlpha, 1.0);
+        gl_FragColor = vec4(vec3(0.98, 0.56, 0.17) * glow * vAlpha, 1.0);
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   });
@@ -62,7 +62,7 @@ export function createBrushFX() {
     if (pointerInfo && pointerInfo.force > 1) {
       const spd = Math.hypot(pointerInfo.vx || 0, pointerInfo.vy || 0);
       // 速度越快撒出的风痕越密
-      const rate = Math.min(420, 95 + spd * 26);
+      const rate = Math.min(190, 40 + spd * 10);
       emitCarry += rate * dt;
       const toEmit = Math.floor(emitCarry);
       emitCarry -= toEmit;
@@ -95,7 +95,7 @@ export function createBrushFX() {
       pos[i * 3 + 1] += vel[i * 3 + 1] * dt;
       pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
       const u = age[i] / life[i];
-      alp[i] = Math.pow(1 - u, 1.7) * 0.75;
+      alp[i] = Math.pow(1 - u, 1.7) * 0.42;
     }
     geo.attributes.position.needsUpdate = true;
     geo.attributes.aAlpha.needsUpdate = true;

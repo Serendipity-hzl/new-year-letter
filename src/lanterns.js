@@ -536,7 +536,7 @@ export function createLanternSystem(cfg, lamps, envCanvas, midLamps = []) {
     return { p: last.pos.clone(), s: last.s };
   }
 
-  function update(t) {
+  function update(t, portraitK = 0) {
     farMat.uniforms.uTime.value = t;
     farPoints.visible = t > 12.8;
 
@@ -567,8 +567,14 @@ export function createLanternSystem(cfg, lamps, envCanvas, midLamps = []) {
     mainLamp.visible = haloSprite.visible = appear;
     if (appear) {
       const { p, s } = evalMainPos(t);
+      // 竖屏尾帧（portraitK>0）：主灯飞临宣纸上方偏左，暖光自上而下照亮整封来信（横屏 portraitK=0 不变）
+      const fk = smoothstepJS(19.4, 21.15, t) * Math.min(1, Math.max(0, portraitK || 0));
+      if (fk > 0) {
+        const targetP = new THREE.Vector3(STAGE_X - 1.35, 3.88, 0.5); // 左上斜挑一盏灯，留出右上梅枝与下方信纸的三角构图
+        p.lerp(targetP, fk);
+      }
       const bob = Math.sin(t * 1.05) * 0.055;
-      const sca = s * 1.45;
+      const sca = s * 1.45 * (1 - 0.16 * fk);
       mainLamp.position.set(p.x, p.y + bob, p.z);
       mainLamp.scale.setScalar(sca);
       mainLamp.rotation.y = Math.PI + 0.22 + Math.sin(t * 0.35) * 0.04;

@@ -22,11 +22,23 @@ import { createPaperLetter } from './paper_letter.js';
 import { createBrushFX } from './brush_fx.js';
 import { createPeonySilk } from './peony_silk.js';
 import { scheduleSoundtrack, audioBufferToWavBytes } from './audio.js';
-import { runMp4Export, probeVideoExportSupport, drawStageOverlay } from './video_export.js';
+import { runMp4Export, probeVideoExportSupport, drawStageOverlay, saveBlobSmart } from './video_export.js';
 import { initVideoExportModal } from './video_export_ui.js';
 
 const qParams = new URLSearchParams(location.search);
 const EXPORT_MODE = qParams.get('export') === '1' || window.__NYL_EXPORT_MODE__ === true;
+const PREVIEW_MODE = window.__NYL_PREVIEW_MODE__ === true || qParams.get('preview') === '1';
+
+// 桌面横屏保持原 1x 渲染（桌面定稿逐像素不变）；手机/窄屏开启最高 2x 物理像素让信纸墨迹与灯笼锐利
+function pixelRatioForScreen() {
+  if (EXPORT_MODE || window.__NYL_VIDEO_EXPORTING__) return 1;
+  if (window.innerWidth >= 900) return 1;
+  return Math.min(window.devicePixelRatio || 1, 2);
+}
+// 竖屏相机权重：aspect <= 9:16 时为 1，aspect >= 1.25（桌面横屏/横屏导出）时严格为 0
+function portraitCameraK(aspect) {
+  return clamp((1.25 - (aspect || 1.78)) / (1.25 - 0.5625), 0, 1);
+}
 
 function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
 function smooth(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
@@ -78,7 +90,7 @@ async function init() {
     canvas, antialias: false, alpha: false, stencil: false,
     powerPreference: 'high-performance', preserveDrawingBuffer: true,
   });
-  renderer.setPixelRatio(1);
+  renderer.setPixelRatio(pixelRatioForScreen());
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
@@ -1149,13 +1161,13 @@ async function init() {
   // 这样挂在相机前方 D=80 的背景宫阙 Quad 比例与位置保持横屏一致，绝不散架或悬空。
   function targetPortraitWorldWidth(t) {
     const nameChars = Array.from(cfg.to || '').length || 2;
-    const nameW = nameChars <= 2 ? 9.6 : nameChars === 3 ? 10.8 : 12.0; // 兼顾长名字与下方诗句左右留白
-    if (t < 2.0) return lerp(6.6, 7.0, smooth(0.5, 2.0, t));
-    if (t < TL.nameStart - 0.4) return lerp(7.0, 9.0, smooth(2.0, 2.8, t));
-    if (t < TL.nameStart + 0.4) return lerp(9.0, nameW, smooth(TL.nameStart - 0.4, TL.nameStart + 0.4, t));
+    const nameW = nameChars <= 2 ? 8.2 : nameChars === 3 ? 9.3 : 10.6; // 竖屏收紧主视觉宽度，名字与题句更大更饱满
+    if (t < 2.0) return lerp(5.8, 6.2, smooth(0.5, 2.0, t));
+    if (t < TL.nameStart - 0.4) return lerp(6.2, 7.5, smooth(2.0, 2.8, t));
+    if (t < TL.nameStart + 0.4) return lerp(7.5, nameW, smooth(TL.nameStart - 0.4, TL.nameStart + 0.4, t));
     if (t < TL.nameLaunch) return nameW;
-    if (t < TL.finaleStart) return lerp(nameW, 11.6, smooth(TL.nameLaunch, TL.firstBurst + 0.5, t));
-    return lerp(11.6, 14.2, smooth(TL.finaleStart, TL.paperReveal[1], t));
+    if (t < TL.finaleStart) return lerp(nameW, 10.8, smooth(TL.nameLaunch, TL.firstBurst + 0.5, t));
+    return 10.8;
   }
 
   function updateCamera(t) {
@@ -1169,18 +1181,32 @@ async function init() {
     camera.fov = 36; // 任何屏幕比例下恒定 36°，保证 addQuadMat 初始化几何永远精确
     camera.updateProjectionMatrix();
 
-    const portraitK = clamp((1.45 - camera.aspect) / (1.45 - 0.5625), 0, 1);
+    const portraitK = portraitCameraK(camera.aspect);
     if (portraitK > 0) {
       const tanHalfV = Math.tan(THREE.MathUtils.degToRad(18));
-      const origDist = Math.max(1, p.distanceTo(l));
-      const pDist = (targetPortraitWorldWidth(t) * 0.5) / (tanHalfV * Math.max(0.3, camera.aspect));
-      const dist = lerp(origDist, Math.max(origDist, pDist), portraitK);
-      // 展信段把注视点微向左、向上提，使主灯与宣纸信笺落在画面偏中上位置
-      const finaleShift = smooth(TL.finaleStart - 0.4, TL.paperReveal[1], t) * portraitK;
-      l.x -= 0.2 * finaleShift;
-      l.y += 0.35 * finaleShift;
-      const dir = p.clone().sub(l).normalize();
-      p.copy(l).addScaledVector(dir, dist);
+      const finaleP = smooth(19.4, 21.15, t) * portraitK;
+      // 前中段常规 dolly（尾帧权重升高时平滑交棒给竖屏展信专属机位）
+      const wDist = portraitK * (1 - smooth(19.4, 21.15, t));
+      if (wDist > 0) {
+        const origDist = Math.max(1, p.distanceTo(l));
+        const pDist = (targetPortraitWorldWidth(t) * 0.5) / (tanHalfV * Math.max(0.3, camera.aspect));
+        const pr = p.clone().sub(l).normalize().multiplyScalar(lerp(origDist, Math.max(origDist, pDist), wDist)).add(l);
+        // 竖屏顶部留给品牌字与单行代码胶囊：相机与视点同步微上移，让牡丹与名字在屏幕上略往下落、远离顶部区域
+        const dNow = Math.max(1, pr.distanceTo(l));
+        const liftY = dNow * tanHalfV * 0.09 * wDist;
+        pr.y += liftY; l.y += liftY;
+        p.copy(pr);
+      }
+      // 竖屏「灯下展信」专属机位：主灯悬于信纸上方、信纸正面迎人占屏宽 86%，落款印章清晰可读
+      if (finaleP > 0) {
+        const D = 6.30 / (0.86 * 2 * tanHalfV * Math.max(0.32, camera.aspect));
+        const viewH = 2 * D * tanHalfV;
+        const lPort = new THREE.Vector3(STAGE_X - 0.05, -0.55 + (0.585 - 0.5) * viewH, 1.8);
+        const dirPort = new THREE.Vector3(0, 0.07, 1).normalize();
+        const pPort = lPort.clone().addScaledVector(dirPort, D);
+        p.lerp(pPort, finaleP);
+        l.lerp(lPort, finaleP);
+      }
     }
     camera.position.copy(p);
     camera.lookAt(l);
@@ -1248,40 +1274,99 @@ async function init() {
   const uiStage = document.getElementById('ui-stage');
   const hud = document.getElementById('hud');
   const soundTip = document.getElementById('sound-tip');
+  const IS_TOUCH_UI = ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0;
+  soundTip.textContent = IS_TOUCH_UI ? '手指轻扫名字 · 吹起金砂，松手复原' : '鼠标划过名字 · 吹起金砂，松手复原';
   const letterPanelDom = document.getElementById('letter-panel');
   if (letterPanelDom) letterPanelDom.style.display = 'none';
 
   function escapeHtml(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
   function updateUI(t) {
-    const portrait = (window.innerWidth / window.innerHeight) < 1.45;
-    const s = window.innerWidth / 1920;
-    uiStage.style.transform = `scale(${s})`;
-    uiStage.style.left = portrait ? '0px' : `${(window.innerWidth - 1920 * s) * 0.5}px`;
-    // 竖屏时代码窗顶对齐至左上角，避免垂直居中挡住画面中央的名字与烟花
-    uiStage.style.top = portrait ? `${Math.max(8, window.innerHeight * 0.028).toFixed(1)}px` : `${(window.innerHeight - 1080 * s) * 0.5}px`;
+    const W = window.innerWidth, H = window.innerHeight;
+    const isPortraitUI = (W / Math.max(1, H)) < 1.05;
+    const portraitAspect = W / Math.max(1, H) < 1.45;
+    const s = W / 1920;
+    document.body.classList.toggle('portrait-mode', isPortraitUI);
+
+    if (!isPortraitUI) {
+      // 横屏：与原「固定 1920×1080 舞台整体缩放」逐像素等价，桌面定稿与离线横屏 16:9 完全不变
+      const uiLeft = portraitAspect ? 0 : (W - 1920 * s) * 0.5;
+      const uiTop = portraitAspect ? Math.max(8, H * 0.028) : (H - 1080 * s) * 0.5;
+      uiStage.style.transform = `scale(${s})`;
+      uiStage.style.left = `${uiLeft}px`;
+      uiStage.style.top = `${uiTop}px`;
+
+      topBrand.style.left = `${uiLeft + 52 * s}px`;
+      topBrand.style.top = `${uiTop + 56 * s}px`;
+      topBrand.style.transform = `scale(${s})`;
+      topBrand.style.transformOrigin = 'top left';
+
+      const cpIn = smooth(0.0, 0.45, t);
+      const retire = smooth(TL.finaleStart + 0.1, TL.finaleStart + 1.45, t);
+      const sc = (1 - retire * 0.62) * s;
+      if (cfg.hideCode) codePanel.style.display = 'none';
+      else {
+        codePanel.style.display = '';
+        codePanel.style.transformOrigin = 'top left';
+        codePanel.style.transform = `scale(${sc.toFixed(4)})`;
+        codePanel.style.left = `${(uiLeft + lerp(48, 34, retire) * s).toFixed(2)}px`;
+        codePanel.style.top = `${(uiTop + lerp(138, 104, retire) * s).toFixed(2)}px`;
+        codePanel.style.opacity = (cpIn * lerp(0.96, 0.24, retire)).toFixed(3);
+        codePanel.style.visibility = 'visible';
+      }
+    } else {
+      // 竖屏：代码窗与品牌字按屏幕像素独立排版，清晰可读；尾帧展信时轻盈上浮干净隐去（不留灰斑）
+      uiStage.style.transform = 'scale(1)';
+      uiStage.style.left = '0px';
+      uiStage.style.top = '0px';
+
+      const bigPortrait = W > 760;
+      const leftX = W * (bigPortrait ? 0.05 : 0.055);
+      const brandTop = bigPortrait ? H * 0.022 : Math.max(14, H * 0.018);
+      const t1fs = bigPortrait ? W * 0.026 : Math.max(12.5, W * 0.034);
+      const t2fs = bigPortrait ? W * 0.015 : Math.max(8, W * 0.022);
+      topBrand.style.setProperty('--t1fs', `${t1fs.toFixed(1)}px`);
+      topBrand.style.setProperty('--t2fs', `${t2fs.toFixed(1)}px`);
+      topBrand.style.left = `${leftX.toFixed(1)}px`;
+      topBrand.style.top = `${brandTop.toFixed(1)}px`;
+      topBrand.style.transform = 'scale(1)';
+      topBrand.style.transformOrigin = 'top left';
+
+      const cpIn = smooth(0.0, 0.45, t);
+      const retireV = smooth(TL.finaleStart + 0.4, TL.finaleStart + 2.0, t);
+      const expanded = codePanel.classList.contains('cp-expanded');
+      const cfs = expanded ? clamp(W * 0.028, 10.5, 12) : clamp(W * 0.027, 10.5, 11.5);
+      codePanel.style.setProperty('--cfs', `${cfs.toFixed(2)}px`);
+      codePanel.style.setProperty('--lnfs', `${(cfs * 0.78).toFixed(2)}px`);
+      codePanel.style.setProperty('--lnw', `${(cfs * 1.95).toFixed(1)}px`);
+      codePanel.style.setProperty('--clh', `${(cfs * 1.8).toFixed(2)}px`);
+      codePanel.style.setProperty('--chh', `28px`);
+      codePanel.style.setProperty('--chfs', `10px`);
+      codePanel.style.setProperty('--bfs', `9px`);
+      codePanel.style.setProperty('--cbpy', `6px`);
+      codePanel.style.setProperty('--cbpy2', `7px`);
+      codePanel.style.setProperty('--caph', expanded ? 'auto' : '30px');
+      if (cfg.hideCode || retireV >= 0.999) codePanel.style.display = 'none';
+      else {
+        codePanel.style.display = '';
+        codePanel.style.width = `${(bigPortrait ? W * 0.5 : W * (expanded ? 0.89 : 0.84)).toFixed(1)}px`;
+        codePanel.style.left = `${leftX.toFixed(1)}px`;
+        codePanel.style.top = `${(brandTop + t1fs + 7 - retireV * 14).toFixed(1)}px`;
+        codePanel.style.transformOrigin = 'top left';
+        codePanel.style.transform = `scale(${(1 - retireV * 0.06).toFixed(4)})`;
+        codePanel.style.opacity = (cpIn * lerp(0.96, 0, retireV)).toFixed(3);
+        codePanel.style.visibility = 'visible';
+      }
+    }
 
     const brandOp = smooth(0.0, 0.6, t);
     topBrand.style.opacity = (brandOp * 0.9).toFixed(3);
     progressBar.style.width = `${(t / DURATION * 100).toFixed(2)}%`;
 
-    // 左栏代码面板：尾帧功成身退，缩成左上角极淡的「咒语小签」，把夜空与舞台完整还给灯和信
-    const cpIn = smooth(0.0, 0.45, t);
-    const retire = smooth(TL.finaleStart + 0.1, TL.finaleStart + 1.45, t);
-    const sc = 1 - retire * 0.62;
-    if (cfg.hideCode) codePanel.style.display = 'none';
-    else {
-      codePanel.style.display = '';
-      codePanel.style.transformOrigin = 'top left';
-      codePanel.style.transform = `scale(${sc.toFixed(4)})`;
-      codePanel.style.left = `${lerp(48, 34, retire).toFixed(1)}px`;
-      codePanel.style.top = `${lerp(138, 104, retire).toFixed(1)}px`;
-      codePanel.style.opacity = (cpIn * lerp(0.96, 0.24, retire)).toFixed(3);
-    }
-
     // DOM 信笺已由 3D 宣纸与墨迹取代，永久隐藏不再重叠
     if (letterPanelDom && letterPanelDom.style.display !== 'none') letterPanelDom.style.display = 'none';
 
+    const curLineForCapsule = currentStoryLine(t);
     for (const item of lineEls) {
       const { div, ct, ln } = item;
       if (ln.blank) { div.className = 'cl'; ct.innerHTML = ''; continue; }
@@ -1304,6 +1389,7 @@ async function init() {
       if (showCaret) html += `<span class="caret">▍</span>`;
       const isActive = !ln.blank && t >= t0 && t <= t1 + 1.15;
       div.className = isActive ? 'cl active' : 'cl';
+      if (ln === curLineForCapsule) div.classList.add('cp-current');
       ct.innerHTML = html;
     }
 
@@ -1317,6 +1403,26 @@ async function init() {
     }
     return null;
   }
+
+  // 当前正在书写（或最近开始书写）的那句代码：用于手机顶部单行施法胶囊同步逐字显示
+  function currentStoryLine(t) {
+    for (let i = lineEls.length - 1; i >= 0; i--) {
+      const ln = lineEls[i].ln;
+      if (!ln.blank && t >= ln.typeAt[0] + 0.05) return ln;
+    }
+    for (let i = 0; i < lineEls.length; i++) {
+      if (!lineEls[i].ln.blank) return lineEls[i].ln;
+    }
+    return null;
+  }
+
+  // 手机竖屏下轻点顶部代码胶囊：在「单行胶囊」与「完整代码浮层」之间切换
+  codePanel.addEventListener('click', (e) => {
+    if (document.body.classList.contains('portrait-mode')) {
+      e.stopPropagation();
+      codePanel.classList.toggle('cp-expanded');
+    }
+  });
 
   // ===== 指针交互（鼠标扇风拨沙：大范围、顺鼠标速度风向、低阻尼吹起金雾烟带） =====
   const pointerState = {
@@ -1333,19 +1439,38 @@ async function init() {
     pointerState.ny = -(cy / window.innerHeight) * 2 + 1;
     pointerState.lastMove = performance.now() / 1000;
   }
-  window.addEventListener('pointermove', (e) => handlePointerClient(e.clientX, e.clientY));
-  window.addEventListener('touchstart', (e) => { if (e.touches && e.touches[0]) handlePointerClient(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
-  window.addEventListener('touchmove', (e) => { if (e.touches && e.touches[0]) handlePointerClient(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+  let lastInputTouch = false, touchDown = false;
+  function isModalOpenNow() {
+    const m1 = document.getElementById('reply-modal'), m2 = document.getElementById('video-modal');
+    return !!((m1 && m1.classList.contains('show')) || (m2 && m2.classList.contains('show')));
+  }
+  window.addEventListener('pointermove', (e) => {
+    lastInputTouch = (e.pointerType === 'touch');
+    handlePointerClient(e.clientX, e.clientY);
+  }, { passive: true });
+  window.addEventListener('touchstart', (e) => {
+    lastInputTouch = true; touchDown = true;
+    if (e.touches && e.touches[0]) handlePointerClient(e.touches[0].clientX, e.touches[0].clientY);
+  }, { passive: true });
+  window.addEventListener('touchmove', (e) => {
+    lastInputTouch = true; touchDown = true;
+    if (!isModalOpenNow() && e.cancelable) e.preventDefault(); // 拨沙时阻止下拉刷新/橡皮筋，弹窗内允许滚动
+    if (e.touches && e.touches[0]) handlePointerClient(e.touches[0].clientX, e.touches[0].clientY);
+  }, { passive: false });
+  window.addEventListener('touchend', () => { touchDown = false; }, { passive: true });
+  window.addEventListener('touchcancel', () => { touchDown = false; }, { passive: true });
 
   function computeRealPointer(t, overrideForceTime) {
     const now = overrideForceTime !== undefined ? overrideForceTime : (performance.now() / 1000);
     const age = now - pointerState.lastMove;
     const inWindow = (t >= TL.nameLock - 0.1 && t <= TL.nameLaunch);
-    if (!inWindow || age > 0.65) { pointerState.hasWorld = false; pointerState.active = false; return null; }
-    if (age > 0.30) { pointerState.active = false; return null; }
+    const idleLimit = lastInputTouch ? (touchDown ? 0.85 : 0.22) : 0.30;
+    const maxAge = lastInputTouch ? 1.0 : 0.65;
+    if (!inWindow || age > maxAge) { pointerState.hasWorld = false; pointerState.active = false; return null; }
+    if (age > idleLimit) { pointerState.active = false; return null; }
     raycaster.setFromCamera(new THREE.Vector2(pointerState.nx || 0, pointerState.ny || 0), camera);
     if (raycaster.ray.intersectPlane(planeZ0, hitVec)) {
-      const dtS = Math.max(0.004, now - (pointerState.lastSampleT || now - 0.016));
+      const dtS = Math.max(0.011, now - (pointerState.lastSampleT || now - 0.016)); // 下限 11ms：防 120Hz 同帧触摸采样把速度误算爆表
       if (!pointerState.hasWorld) {
         pointerState.lastHx = hitVec.x; pointerState.lastHy = hitVec.y;
         pointerState.vx = 0; pointerState.vy = 0;
@@ -1353,16 +1478,18 @@ async function init() {
       } else {
         const vxRaw = (hitVec.x - pointerState.lastHx) / dtS;
         const vyRaw = (hitVec.y - pointerState.lastHy) / dtS;
-        // 指数平滑鼠标世界速度（滤波避免抖动）
-        pointerState.vx = lerp(pointerState.vx, clamp(vxRaw, -28, 28), 0.42);
-        pointerState.vy = lerp(pointerState.vy, clamp(vyRaw, -28, 28), 0.42);
+        // 指数平滑手指世界速度（滤波避免抖动，钳制 ±18 防瞬时跳变）
+        pointerState.vx = lerp(pointerState.vx, clamp(vxRaw, -18, 18), 0.38);
+        pointerState.vy = lerp(pointerState.vy, clamp(vyRaw, -18, 18), 0.38);
         pointerState.lastHx = hitVec.x; pointerState.lastHy = hitVec.y;
       }
       pointerState.lastSampleT = now;
       pointerState.active = true;
       pointerState.x = hitVec.x; pointerState.y = hitVec.y;
       const speed = Math.hypot(pointerState.vx, pointerState.vy);
-      pointerState.force = (76 + Math.min(speed * 13, 92)) * Math.max(0, 1 - age / 0.28);
+      pointerState.force = lastInputTouch
+        ? (64 + Math.min(speed * 7.0, 54)) * (touchDown ? (0.72 + 0.28 * Math.max(0, 1 - age / 0.85)) : Math.max(0, 1 - age / 0.22))
+        : (76 + Math.min(speed * 13, 92)) * Math.max(0, 1 - age / 0.28);
       pointerState.radius = 1.28;
       return pointerState;
     }
@@ -1465,7 +1592,7 @@ async function init() {
 
     envelope.update(t);
     fireworks.update(t);
-    lanterns.update(t);
+    lanterns.update(t, replyBgCaptureMode ? 0 : portraitCameraK(camera.aspect));
 
     // 全片青黛夜色天幕：地平线微暖绛紫霞光、天顶深靛蓝（名段略深衬金砂，但保留青蓝夜色骨架不坠入纯黑）
     const nightK = smooth(0.0, 2.2, t);
@@ -1521,7 +1648,7 @@ async function init() {
     lanterns.mainLamp.updateMatrixWorld();
     const lampFlamePos = lanterns.mainLamp.localToWorld(new THREE.Vector3(0, 0.38, 0));
     const lampPowerForPaper = 0.35 + 0.65 * smooth(TL.paperReveal[0], TL.paperReveal[0] + 1.0, t);
-    paperLetter.update(t, lampFlamePos, lampPowerForPaper, projScalePx());
+    paperLetter.update(t, lampFlamePos, lampPowerForPaper, projScalePx(), replyBgCaptureMode ? 0 : portraitCameraK(camera.aspect) * smooth(19.4, 21.15, t));
 
     // Bloom 强度与阈值随节奏呼吸：绣花段高阈值防金丝起黄雾，烟花与灯海保持通透辉光
     let bloomStr = 0.38;
@@ -1537,7 +1664,7 @@ async function init() {
 
     updateUI(t);
     // 拨沙提示只在名字互动窗口轻轻浮现，用户已开始拨沙时提前温柔退场不打扰
-    if (!EXPORT_MODE) {
+    if (!EXPORT_MODE && !PREVIEW_MODE) {
       let tipA = smooth(TL.nameLock + 0.35, TL.nameLock + 0.75, t) * (1 - smooth(TL.nameLaunch - 1.35, TL.nameLaunch - 0.85, t));
       if (pointerOv && pointerOv.active) tipA *= 0.25;
       soundTip.style.opacity = tipA.toFixed(3);
@@ -1608,7 +1735,7 @@ async function init() {
     const token = { cancelled: false, externalCancel: opts.shouldCancel || null };
     activeExportToken = token;
 
-    const prevW = window.innerWidth, prevH = window.innerHeight, prevAspect = camera.aspect;
+    const prevW = window.innerWidth, prevH = window.innerHeight, prevAspect = camera.aspect, prevPixelRatio = renderer.getPixelRatio();
     const prevLiveTime = liveTime, prevLivePlaying = livePlaying, prevSoundOn = soundEnabled;
     const prevExportH = window.__NYL_EXPORT_H__ || 0;
     let began = false;
@@ -1632,6 +1759,7 @@ async function init() {
       activeExportReqId = '';
       if (!began) return;
       window.__NYL_EXPORT_H__ = prevExportH || 0;
+      renderer.setPixelRatio(prevPixelRatio || 1);
       renderer.setSize(prevW, prevH, false);
       composer.setSize(prevW, prevH);
       camera.aspect = prevAspect;
@@ -1783,12 +1911,54 @@ async function init() {
   let audioStartCtxT = 0, audioStartStoryT = 0;
   let audioMasterGain = null, audioAnalyser = null;
   let loopRunning = false;
+  let useHtmlAudio = false, htmlAudio = null, htmlAudioUrl = '';
+  const isiOSLike = /iPad|iPhone|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+
+  // iOS 关键：声明媒体播放会话，避免机身静音拨片把网页声音当作提示音静音
+  function ensurePlaybackAudioSession() {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  }
 
   function updateSoundBtnUI() {
     const bs = document.getElementById('btn-sound');
     if (!bs) return;
     bs.textContent = soundEnabled ? '声音已开' : '开启声音';
     bs.classList.toggle('sound-off', !soundEnabled);
+  }
+
+  // 原生 <audio> 播放通道：iOS 上天然属于媒体播放，静音拨片开着也能外放，且不依赖 AudioContext 解锁状态机
+  function ensureHtmlAudio() {
+    if (htmlAudio) return htmlAudio;
+    try {
+      if (!INLINE_SOUNDTRACK_B64 || INLINE_SOUNDTRACK_B64.length < 1000) return null;
+      const bin = atob(INLINE_SOUNDTRACK_B64);
+      const u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      htmlAudioUrl = URL.createObjectURL(new Blob([u8], { type: 'audio/wav' }));
+      htmlAudio = new Audio();
+      htmlAudio.preload = 'auto';
+      htmlAudio.setAttribute('playsinline', '');
+      htmlAudio.setAttribute('webkit-playsinline', '');
+      htmlAudio.volume = 1.0;
+      htmlAudio.src = htmlAudioUrl;
+      htmlAudio.load();
+    } catch (e) { htmlAudio = null; }
+    return htmlAudio;
+  }
+
+  function playHtmlAudioFrom(storyOffset) {
+    const a = ensureHtmlAudio();
+    if (!a) return false;
+    useHtmlAudio = true;
+    const off = Math.max(0, Math.min(DURATION - 0.05, storyOffset));
+    try { a.currentTime = off; } catch (e) {}
+    try { a.volume = 1.0; } catch (e) {}
+    try {
+      const p = a.play();
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) { return false; }
+    audioState = 'playing';
+    return true;
   }
 
   function ensureSoundBuffer() {
@@ -1820,9 +1990,11 @@ async function init() {
   }
 
   function unlockAudioCtxSync() {
+    ensurePlaybackAudioSession();
     try {
       if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100 });
+        // 不硬编码 44100 采样率：让系统使用原生硬件采样率（iPhone 常为 48kHz），decodeAudioData 会自动重采样
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         audioMasterGain = audioCtx.createGain(); audioMasterGain.gain.value = 1.0;
         audioMasterGain.connect(audioCtx.destination);
         audioAnalyser = audioCtx.createAnalyser(); audioAnalyser.fftSize = 2048;
@@ -1833,6 +2005,7 @@ async function init() {
   }
 
   function stopActiveAudio(fadeMs = 0) {
+    if (htmlAudio) { try { htmlAudio.pause(); } catch (e) {} }
     const old = activeAudioSrc, oldG = activeAudioGain;
     activeAudioSrc = null; activeAudioGain = null;
     if (audioState !== 'waitingBuf') audioState = 'stopped';
@@ -1871,7 +2044,15 @@ async function init() {
 
   // 从指定剧情时间无缝播放配乐（35ms 淡入防爆音；若离线 buffer 未就绪则置 waitingBuf，由 loop 就绪后自动按最新进度拉起）
   function playSoundtrackFrom(storyOffset) {
+    ensurePlaybackAudioSession();
+    // iOS 优先走原生 <audio>（静音拨片开着也能外放）；非 iOS 若 WebAudio 不可用也自动回退到此通道
+    if (isiOSLike || useHtmlAudio) {
+      if (playHtmlAudioFrom(storyOffset)) return;
+    }
     unlockAudioCtxSync();
+    if (!audioCtx) {
+      if (playHtmlAudioFrom(storyOffset)) return;
+    }
     if (!soundSourceBuf) {
       audioState = 'waitingBuf';
       ensureSoundBuffer().catch(() => {});
@@ -1914,13 +2095,14 @@ async function init() {
   }
 
   function enableSoundInPlace() {
+    ensurePlaybackAudioSession();
+    if (isiOSLike) useHtmlAudio = true;
     unlockAudioCtxSync(); // 必须在用户点击手势同步栈内执行，确保浏览器解锁音频
     soundEnabled = true;
     updateSoundBtnUI();
     // 已播完时在尾帧点击开启声音：从头重播完整声画，体验明确
     if (liveTime >= DURATION - 0.35) { doReplay(true); return; }
-    // 母带已就绪则直接无缝播放配乐本身（不叠加合成提示音抢戏）；仅极端未就绪时用轻泛音确认
-    if (!soundSourceBuf) playInstantChime(0.04);
+    if (!useHtmlAudio && !isiOSLike && !soundSourceBuf) playInstantChime(0.04);
     playSoundtrackFrom(liveTime);
   }
 
@@ -1934,7 +2116,20 @@ async function init() {
   // 每帧音画同步：预热完成后自动从最新剧情时间起播；拨沙暂停剧情时同步暂停配乐、松手后从当前进度无缝续播；漂移超 0.25s 自动追齐
   function syncAudioToStory(dStory) {
     if (!soundEnabled || EXPORT_MODE) {
-      if (activeAudioSrc) stopActiveAudio(20);
+      if (activeAudioSrc || (htmlAudio && !htmlAudio.paused)) stopActiveAudio(20);
+      return;
+    }
+    ensurePlaybackAudioSession();
+    if (useHtmlAudio && htmlAudio) {
+      if (liveTime >= DURATION - 0.12) return;
+      try {
+        if (htmlAudio.paused) {
+          htmlAudio.currentTime = Math.max(0, Math.min(DURATION - 0.1, liveTime));
+          const p = htmlAudio.play(); if (p && p.catch) p.catch(() => {});
+        } else if (Math.abs(htmlAudio.currentTime - liveTime) > 0.35) {
+          htmlAudio.currentTime = Math.max(0, Math.min(DURATION - 0.1, liveTime));
+        }
+      } catch (e) {}
       return;
     }
     if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
@@ -1955,6 +2150,7 @@ async function init() {
   function onResize() {
     if (window.__NYL_VIDEO_EXPORTING__) return;
     const w = window.innerWidth, h = window.innerHeight;
+    renderer.setPixelRatio(pixelRatioForScreen());
     renderer.setSize(w, h, false);
     composer.setSize(w, h);
     camera.aspect = w / h;
@@ -1979,6 +2175,7 @@ async function init() {
     if (e.key === ' ') { e.preventDefault(); doReplay(soundEnabled); }
   });
 
+  let replyBgCaptureMode = false;
   // 「收藏这封信」：导出 1920x1080 纯 3D 尾帧高清海报（含灯笼、灯光宣纸、墨迹与印章，零 DOM 遮挡与按钮）
   document.getElementById('btn-save').addEventListener('click', (e) => {
     e.stopPropagation();
@@ -1986,15 +2183,16 @@ async function init() {
     const oldText = btn.textContent;
     btn.textContent = '正在凝成海报…';
     setTimeout(() => {
+      const prevW = window.innerWidth, prevH = window.innerHeight, prevAspect = camera.aspect, prevPR = renderer.getPixelRatio();
       try {
         // 先顺序积分到尾帧确保墨迹完整写完
         resetSimState();
         for (let t = 0; t <= DURATION - 1 / 30 + 1e-4; t += 1 / 30) renderSceneAt(t);
         renderSceneAt(DURATION);
 
-        // 临时切到 1920x1080 输出渲染一帧超清画面（若当前视口更小也能拿到 1080p 满分辨率海报）
-        const prevW = window.innerWidth, prevH = window.innerHeight, prevAspect = camera.aspect;
+        // 临时切到 1920x1080 @1x 输出渲染一帧超清画面（桌面横屏构图海报）
         camera.aspect = 16 / 9; camera.updateProjectionMatrix();
+        renderer.setPixelRatio(1);
         renderer.setSize(1920, 1080, false);
         composer.setSize(1920, 1080);
         applySceneAt(DURATION, null, 0.016, DURATION);
@@ -2004,23 +2202,21 @@ async function init() {
         const c = document.createElement('canvas'); c.width = outW; c.height = outH;
         const ctx = c.getContext('2d');
         ctx.drawImage(renderer.domElement, 0, 0, outW, outH);
-        // 左上角极雅小落款
         ctx.fillStyle = 'rgba(248,216,158,0.52)';
         ctx.font = `400 19px LXGWKai, serif`;
         ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
         ctx.fillText('新岁来信 · 见字如面', 48, 44);
 
-        // 恢复屏幕尺寸与实时状态
+        c.toBlob(async (blob) => {
+          if (!blob) return;
+          try { await saveBlobSmart(blob, `新岁来信-致${cfg.to}.png`); } catch (err) {}
+        }, 'image/png');
+      } finally {
         camera.aspect = prevAspect; camera.updateProjectionMatrix();
+        renderer.setPixelRatio(prevPR);
         renderer.setSize(prevW, prevH, false);
         composer.setSize(prevW, prevH);
-
-        const a = document.createElement('a');
-        a.href = c.toDataURL('image/png');
-        a.download = `新岁来信-致${cfg.to}.png`;
-        a.click();
         liveTime = DURATION; livePlaying = true; lastRaf = performance.now();
-      } finally {
         btn.textContent = oldText;
       }
     }, 40);
@@ -2037,10 +2233,12 @@ async function init() {
 
   function captureReplyBackground() {
     if (replyBgCanvas) return replyBgCanvas;
-    const prevAspect = camera.aspect, prevW = window.innerWidth, prevH = window.innerHeight;
+    const prevAspect = camera.aspect, prevW = window.innerWidth, prevH = window.innerHeight, prevPR = renderer.getPixelRatio();
     const prevPlaying = livePlaying;
-    // 临时切到 3:4 竖版镜头渲染尾帧
+    // 临时切到 3:4 竖版镜头渲染尾帧（固定海报取景使用横屏灯纸摆位，不受手机竖屏镜头影响）
+    replyBgCaptureMode = true;
     camera.aspect = 3 / 4;
+    renderer.setPixelRatio(1);
     renderer.setSize(1080, 1440, false);
     composer.setSize(1080, 1440);
     resetSimState();
@@ -2058,7 +2256,9 @@ async function init() {
     bg.getContext('2d').drawImage(renderer.domElement, 0, 0, 1080, 1440);
 
     // 恢复屏幕与镜头状态，停留在尾帧供用户对照
+    replyBgCaptureMode = false;
     camera.aspect = prevAspect;
+    renderer.setPixelRatio(prevPR);
     renderer.setSize(prevW, prevH, false);
     composer.setSize(prevW, prevH);
     liveTime = DURATION - 0.05;
@@ -2103,20 +2303,41 @@ async function init() {
     const oldTxt = replyGenBtn.textContent;
     replyGenBtn.textContent = replyBgCanvas ? '更新中…' : '凝灯成信中…';
     setTimeout(() => {
-      try { renderReplyPreview(); } finally {
+      try {
+        renderReplyPreview();
+        if (window.innerWidth <= 820) {
+          setTimeout(() => { try { document.querySelector('.reply-preview-box').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {} }, 80);
+        }
+      } finally {
         replyGenBtn.disabled = false;
         replyGenBtn.textContent = '更新预览';
       }
     }, 40);
   });
+  function dataUrlToBlobSync(dataUrl) {
+    const idx = dataUrl.indexOf(',');
+    const head = dataUrl.slice(0, idx);
+    const mime = (head.match(/data:(.*?);base64/) || [])[1] || 'image/png';
+    const bin = atob(dataUrl.slice(idx + 1));
+    const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return new Blob([u8], { type: mime });
+  }
   replyDlBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     if (replyDlBtn.disabled) return;
     const url = replyPosterDataUrl || renderReplyPreview();
     const rName = cleanInputName(document.getElementById('reply-name').value, 6) || cfg.to;
-    const a = document.createElement('a');
-    a.href = url; a.download = `新岁回灯-${rName}敬复${cfg.from}.png`;
-    a.click();
+    const filename = `新岁回灯-${rName}敬复${cfg.from}.png`;
+    // 同步构造 Blob 并在点击手势栈内立即发起 Web Share（保证 iOS Safari 不丢失 transient activation）
+    try {
+      const blob = dataUrlToBlobSync(url);
+      saveBlobSmart(blob, filename);
+    } catch (err) {
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      a.click();
+    }
   });
 
   // 首次点击画布开启声音（从当前进度续播，绝不打断正在播放的画面）
@@ -2125,8 +2346,8 @@ async function init() {
   });
   if (!EXPORT_MODE && !cfg.auto) livePlaying = false;
 
-  // 隐藏导出不需要的 HUD 元素
-  if (cfg.clean || EXPORT_MODE || qParams.get('hud') === '0') {
+  // 隐藏导出/内嵌预览不需要的 HUD 元素
+  if (cfg.clean || EXPORT_MODE || PREVIEW_MODE || qParams.get('hud') === '0') {
     hud.classList.add('hidden');
     soundTip.style.display = 'none';
     document.getElementById('progress-track').style.display = 'none';
@@ -2146,12 +2367,34 @@ async function init() {
         updateSoundBtnUI();
         stopActiveAudio(40);
       },
-      drawCoverTo: (canvas) => {
-        const W = canvas.width || 1280, H = canvas.height || 720;
-        composer.render();
-        const g = canvas.getContext('2d');
-        g.drawImage(renderer.domElement, 0, 0, W, H);
-        drawStageOverlay(g, liveTime || 0, W, H, lineEls.map(x => x.ln), !!cfg.hideCode);
+      drawCoverTo: (canvas, targetW = 1280, targetH = 720) => {
+        // 按所选导出画幅真实渲染封面（9:16 用竖屏取景、16:9 用横屏取景，所见即所得），渲染后完整恢复实时画面现场
+        const m = Math.max(targetW, targetH, 1);
+        const rw = Math.round(targetW / m * 720), rh = Math.round(targetH / m * 720);
+        const prevW = window.innerWidth, prevH = window.innerHeight, prevAspect = camera.aspect, prevPR = renderer.getPixelRatio();
+        const curT = typeof liveTime === 'number' ? liveTime : 0;
+        canvas.width = rw; canvas.height = rh;
+        try {
+          renderer.setPixelRatio(1);
+          renderer.setSize(rw, rh, false);
+          composer.setSize(rw, rh);
+          camera.aspect = rw / rh; camera.updateProjectionMatrix();
+          applySceneAt(curT, null);
+          composer.render();
+          const g = canvas.getContext('2d');
+          g.setTransform(1, 0, 0, 1, 0, 0);
+          g.globalAlpha = 1;
+          g.drawImage(renderer.domElement, 0, 0, rw, rh);
+          drawStageOverlay(g, curT, rw, rh, lineEls.map(x => x.ln), !!cfg.hideCode);
+          g.setTransform(1, 0, 0, 1, 0, 0);
+          g.globalAlpha = 1;
+        } finally {
+          renderer.setPixelRatio(prevPR || 1);
+          renderer.setSize(prevW, prevH, false);
+          composer.setSize(prevW, prevH);
+          camera.aspect = prevAspect; camera.updateProjectionMatrix();
+          try { applySceneAt(curT, null); composer.render(); } catch (e) {}
+        }
       },
     });
   }
@@ -2199,12 +2442,14 @@ async function init() {
   }
   if (livePlaying) ensureLoopRunning();
   // 后台立即预渲染配乐 Buffer：用户看片头动画时配乐已在后台合成，首次点「开启声音」零等待命中缓存
-  if (!EXPORT_MODE) setTimeout(() => ensureSoundBuffer().catch(() => {}), 100);
+  if (!EXPORT_MODE) setTimeout(() => { if (isiOSLike) ensureHtmlAudio(); else ensureSoundBuffer().catch(() => {}); }, 100);
 
   // 暴露音频诊断接口（供自动化测试验证 AudioContext 状态与送往声卡的真实波形 RMS 电平）
   window.__AUDIO_DEBUG__ = {
     getState: () => ({
       soundEnabled, audioState, ctxState: audioCtx ? audioCtx.state : 'null',
+      useHtmlAudio, htmlPaused: htmlAudio ? htmlAudio.paused : null, htmlCurrentTime: htmlAudio ? Number(htmlAudio.currentTime.toFixed(2)) : 0,
+      audioSessionType: (() => { try { return navigator.audioSession ? navigator.audioSession.type : 'unsupported'; } catch (e) { return 'err'; } })(),
       hasBuf: !!soundSourceBuf, bufDuration: soundSourceBuf ? soundSourceBuf.duration : 0,
       hasActiveSrc: !!activeAudioSrc, liveTime, btnText: (document.getElementById('btn-sound') || {}).textContent,
     }),
